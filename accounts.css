@@ -1,1 +1,46 @@
-#home-scene{min-width:0;border:2px solid #21160c;background:#e2e7d6}#home-scene .stage{height:clamp(245px,36vw,480px)}.account-dialog{width:min(94vw,440px)}.account-dialog label{display:grid;gap:.3rem;font-weight:700;margin-top:.85rem}.account-dialog input{width:100%;padding:.6rem;font:inherit;border:2px solid #21160c}.account-dialog small{display:block}.account-dialog [role=status]{color:#803212}#account-note{font-weight:650;color:#174f43;margin:.65rem 0}
+#home-scene {
+  min-width: 0;
+  border: 2px solid var(--border-strong);
+  background: var(--bg-stage);
+}
+
+#home-scene .stage {
+  height: clamp(245px, 36vw, 480px);
+}
+
+.account-dialog {
+  width: min(94vw, 440px);
+}
+
+.account-dialog label {
+  display: grid;
+  gap: 0.3rem;
+  font-weight: 700;
+  margin-top: 0.85rem;
+  color: var(--ink-primary);
+}
+
+.account-dialog input {
+  width: 100%;
+  padding: 0.6rem;
+  font: inherit;
+  border: 2px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  color: var(--ink-primary);
+}
+
+.account-dialog small {
+  display: block;
+  color: var(--ink-muted);
+}
+
+.account-dialog [role="status"] {
+  color: var(--accent-danger);
+}
+
+#account-note {
+  font-weight: 650;
+  color: var(--accent-teal);
+  margin: 0.65rem 0;
+}

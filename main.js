@@ -2,26 +2,32 @@ import {submit,summary,scoreStrip,marks,passed,earnedScore,markPercent,shiftMast
 import {localProfiles} from './local-profiles.js?v=4';
 import {dispatchDesk} from './dispatch-ui.js?v=4';
 import {adaptiveDesk} from './adaptive-ui.js?v=4';
-import {createFieldbook} from './fieldbook.js?v=4';
+import {createFieldbook,LESSONS} from './fieldbook.js?v=8';
 import {SHIFT_FRUITS,MAP_SKINS,freshSeed,generateShift,mapStep,hasEdgeBetween,mapDistance,isValidSpanningTree,compareRoute,shiftLedger} from './shift-ai.mjs?v=4';
 import {normalizeViewMode,nextViewMode,resolveEffectiveLayout,viewModeLabel,sceneToggleLabel} from './view-mode.mjs?v=5';
 import {createAudioController} from './audio.js?v=6';
 import {shouldToggleGameMenuOnEscape,gameMenuButtonLabel,fullscreenLabel} from './game-menu-state.mjs?v=6';
+import {THEME_STORAGE_KEY,normalizeTheme,nextTheme,themeButtonLabel,metaThemeColor,panelToggleLabel,shouldTogglePanelOnKey} from './theme-state.mjs?v=8';
+
 const $=s=>document.querySelector(s), panel=$('#panel');
 let lang='bm';try{lang=localStorage.getItem('shop-route-lang')==='en'?'en':'bm'}catch{}
 let viewMode='auto';try{viewMode=normalizeViewMode(localStorage.getItem('shop-route-view-mode'))}catch{}
-let sceneCollapsed=false;
+const prefersDark=()=>Boolean(window.matchMedia?.('(prefers-color-scheme: dark)')?.matches);
+let theme='light';try{theme=normalizeTheme(localStorage.getItem(THEME_STORAGE_KEY),prefersDark())}catch{theme=normalizeTheme(null,prefersDark())}
+let sceneCollapsed=false, panelCollapsed=false, dockTab='task', dockGuidePage=0;
 const t=(en,bm)=>lang==='en'?en:bm, rm=n=>'RM '+n.toFixed(2);
 const phases=['goal','order','route','tree','ledger','result'];
+
 function fresh(day=1,bank=0,carriedScore=0,prevShift=null){
   const shift=generateShift(freshSeed(prevShift?.seed),prevShift);
   return {day,bank,carriedScore,seed:shift.seed,order:shift.order,map:shift.map,phase:'goal',packed:{},budgetChecked:false,path:[shift.map.start],selected:[],points:{},miss:{},attempts:{},goal:false,book:0,done:false};
 }
 let atHome=true,started=false;
 let s=fresh(),world=null,loading=true,failed=false,progress=[0,7],busy=false,generation=0,feedback=null;
+
 function switchPlayer(saved){
   audio?.stopVan?.(false);
-  generation++;busy=false;feedback=null;
+  generation++;busy=false;feedback=null;dockTab='task';
   if(saved&&saved.order&&saved.map?.version===4&&typeof saved.packed==='object')s=saved;
   else s=fresh(saved?.day||1,saved?.bank||0,saved?.carriedScore||0);
   if(!s.attempts){s.attempts={};s.partialScore=true}
@@ -32,6 +38,69 @@ const fruit=k=>t(SHIFT_FRUITS[k].en,SHIFT_FRUITS[k].bm);
 const skinLabel=k=>t(MAP_SKINS[k]?.en??k,MAP_SKINS[k]?.bm??k);
 const destLabel=m=>m.destType==='school'?t(`School ${m.end}`,`Sekolah ${m.end}`):t(`House ${m.end}`,`Rumah ${m.end}`);
 const btn=(id,text,cl='option',off=false)=>`<button type="button" data-act="${id}" class="${cl}" ${off?'disabled':''}>${text}</button>`, row=(a,b)=>`<div class="row"><span>${a}</span><strong>${b}</strong></div>`, ticket=body=>`<div class="ticket">${body}</div>`, choices=(x,kind='stack')=>`<div class="choices choices-${kind}">${x}</div>`, act=x=>`<div class="actions">${x}</div>`, p=x=>`<p>${x}</p>`,h=x=>`<h2>${x}</h2>`;
+
+function applyTheme(){
+  document.documentElement.dataset.theme=theme;
+  const meta=document.querySelector('meta[name="theme-color"]');
+  if(meta)meta.content=metaThemeColor(theme);
+  const lbl=themeButtonLabel(theme,lang);
+  ['#theme-toggle','#settings-theme-btn'].forEach(sel=>{
+    const el=$(sel);
+    if(!el)return;
+    el.textContent=lbl.text;
+    el.setAttribute('aria-label',lbl.ariaLabel);
+    el.setAttribute('aria-pressed',String(theme==='dark'));
+  });
+  world?.setTheme?.(theme);
+}
+
+function toggleTheme(){
+  theme=nextTheme(theme);
+  try{localStorage.setItem(THEME_STORAGE_KEY,theme)}catch{}
+  audio.play('click');
+  applyTheme();
+  syncGameMenu();
+  if(!atHome&&dockTab==='settings')render();
+}
+
+let resizeTimer=null;
+function applyPanelState(animate=false){
+  const effective=document.documentElement.dataset.layout||'desktop';
+  const counter=document.querySelector('#game .counter');
+  const isDesktop=!atHome&&effective==='desktop';
+  const isCollapsed=isDesktop&&panelCollapsed;
+  if(!isDesktop&&dockTab!=='task')dockTab='task';
+  if(counter)counter.classList.toggle('panel-collapsed',isCollapsed);
+  const pt=$('#panel-toggle');
+  if(pt){
+    const lbl=panelToggleLabel(isCollapsed,lang);
+    pt.textContent=lbl.text;
+    pt.setAttribute('aria-label',lbl.ariaLabel);
+    pt.setAttribute('aria-expanded',String(!isCollapsed));
+  }
+  if(isCollapsed&&panel.contains(document.activeElement)){
+    pt?.focus({preventScroll:true});
+  }
+  if(animate&&counter){
+    clearTimeout(resizeTimer);
+    const onDone=e=>{
+      if(e&&e.target!==counter)return;
+      counter.removeEventListener('transitionend',onDone);
+      clearTimeout(resizeTimer);
+      world?.resize?.();
+    };
+    counter.addEventListener('transitionend',onDone);
+    resizeTimer=setTimeout(()=>{counter.removeEventListener('transitionend',onDone);world?.resize?.()},300);
+  }
+}
+
+function togglePanel(){
+  panelCollapsed=!panelCollapsed;
+  audio.play('click');
+  applyPanelState(true);
+  requestAnimationFrame(()=>world?.resize?.());
+}
+
 function applyViewMode(){
   const vw=document.documentElement.clientWidth||window.innerWidth;
   const vh=document.documentElement.clientHeight||window.innerHeight;
@@ -39,7 +108,8 @@ function applyViewMode(){
   const root=document.documentElement;
   const fig=document.querySelector('#game figure');
   const nextCollapsed=sceneCollapsed&&!atHome;
-  const changed=root.dataset.viewMode!==viewMode||root.dataset.layout!==effective||(fig?fig.classList.contains('is-collapsed')!==nextCollapsed:false);
+  const layoutChanged=root.dataset.layout!==effective;
+  const changed=root.dataset.viewMode!==viewMode||layoutChanged||(fig?fig.classList.contains('is-collapsed')!==nextCollapsed:false);
   root.dataset.viewMode=viewMode;
   root.dataset.layout=effective;
   const vm=$('#view-mode');
@@ -58,13 +128,15 @@ function applyViewMode(){
     ts.setAttribute('aria-label',lbl.ariaLabel);
     ts.setAttribute('aria-expanded',String(!sceneCollapsed));
   }
+  applyPanelState(false);
   if(changed)requestAnimationFrame(()=>world?.resize?.());
 }
+
 const notice=(en,bm,error=false)=>{feedback={en,bm,error}};
 const stageKey=()=>s.phase==='ledger'?(s.book?'save':'cash'):s.phase;
 function attempt(key,ok){submit(s.attempts,key,ok);s.stageErrors??={};if(!ok)s.stageErrors[key]=(s.stageErrors[key]||0)+1;s.stageMarks??={};s.stageMarks[key]=marks(s.stageErrors[key]||0);return ok}
 const mark=(key,correct)=>{if(!(key in s.points)){attempt(key,correct);if(!correct)s.miss[key]=true;else s.points[key]=!s.miss[key]}};
-const enter=phase=>{s.phase=phase;feedback=null;render(true)};
+const enter=phase=>{s.phase=phase;feedback=null;dockTab='task';render(true)};
 const edgeText=(e,undirected=false)=>`${e.a} ${e.oneWay&&!undirected?'→':'—'} ${e.b}`;
 const shortName=name=>{const chars=[...name];return chars.length>10?chars.slice(0,9).join('')+'…':name};
 const totalPacked=()=>Object.values(s.packed||{}).reduce((n,q)=>n+(q||0),0);
@@ -85,77 +157,157 @@ function routeMap2d(m,path){
   const cx=px(x),cy=py(z),role=id===m.start?'start':id===m.end?'end':'junction',active=path.includes(id);
   return `<g class="route-2d-node ${role}${active?' is-active':''}" data-route-node="${id}"><circle cx="${cx}" cy="${cy}" r="15"/><text x="${cx}" y="${cy+5}">${id}</text></g>`;
  }).join('');
- return `<figure class="route-2d"><svg viewBox="0 0 460 220" role="img" aria-label="${t('2D network map A to F with glowing green active path','Peta rangkaian 2D A hingga F dengan laluan aktif hijau bercahaya')}"><defs><marker id="r2d-arrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ffdf8b" stroke="#203c36" stroke-width="1"/></marker></defs>${roadsSvg}${nodesSvg}</svg></figure>`;
+ return `<figure class="route-2d"><svg viewBox="0 0 460 220" role="img" aria-label="${t('2D network map A to F with glowing green active path','Peta rangkaian 2D A hingga F dengan laluan aktif hijau bercahaya')}"><defs><marker id="r2d-arrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--map-arrow-fill)" stroke="var(--map-arrow-stroke)" stroke-width="1"/></marker></defs>${roadsSvg}${nodesSvg}</svg></figure>`;
 }
 
 function paintPlayer(){const name=profiles.name(),badge=$('#player-status');badge.hidden=!profiles.signedIn();if(badge.hidden)return;const total=earnedScore(s);$('#player-name').textContent=shortName(name);$('#player-name').title=name;$('#player-score').textContent=total.toLocaleString(lang==='en'?'en-MY':'ms-MY');badge.setAttribute('aria-label',t(`Player ${name}, score ${total}`,`Pemain ${name}, skor ${total}`))}
+
+let scrollCueObs=null;
+function bindPanelScrollCue(){
+  scrollCueObs?.disconnect();
+  const wrap=panel.querySelector('.panel-scroll-wrap');
+  const sc=panel.querySelector('.panel-scroll');
+  if(!wrap||!sc)return;
+  const sync=()=>wrap.classList.toggle('has-more',sc.scrollHeight-sc.clientHeight-sc.scrollTop>8);
+  sc.addEventListener('scroll',sync,{passive:true});
+  if(typeof ResizeObserver==='function'){
+    scrollCueObs=new ResizeObserver(sync);
+    scrollCueObs.observe(sc);
+  }
+  requestAnimationFrame(sync);
+}
+
+function dockBarHtml(){
+  return `<div class="panel-dock-bar" role="tablist" aria-label="${t('Right drawer tabs','Tab panel kanan')}">
+    <button type="button" data-dock-tab="task" aria-pressed="${dockTab==='task'}">${t('Task','Tugasan')}</button>
+    <button type="button" data-dock-tab="guide" aria-pressed="${dockTab==='guide'}">${t('Guide','Panduan')}</button>
+    <button type="button" data-dock-tab="settings" aria-pressed="${dockTab==='settings'}">${t('Settings','Tetapan')}</button>
+  </div>`;
+}
 
 function render(focus=false){
  const mount=atHome?$('#home-scene'):document.querySelector('#game figure');if($('#stage').parentElement!==mount)mount.prepend($('#stage'));
  const previousAction=panel.contains(document.activeElement)?document.activeElement.dataset.act:null;
  document.documentElement.lang=lang==='en'?'en':'ms';document.querySelectorAll('[data-en][data-bm]').forEach(el=>el.textContent=el.dataset[lang]);$('#lang').setAttribute('aria-label',t('Tukar kepada Bahasa Melayu','Switch to English'));
- $('#practice-tools').hidden=!atHome;document.body.classList.toggle('at-menu',atHome);$('#lang').textContent=t('Bahasa Melayu','English');$('#home').hidden=!atHome;$('#game').hidden=atHome;$('#to-menu').hidden=atHome;$('#to-menu').disabled=busy;$('#restart').hidden=atHome;$('#start-shift').textContent=started?t('Resume shift','Sambung syif'):profiles.signedIn()?t('Enter shop','Masuk kedai'):t('Play as guest','Main sebagai tetamu'); profiles.paint();paintPlayer();if(!busy)profiles.save(s,started);applyViewMode();audio?.paintButton?.();syncGameMenu?.();
- const phaseNames=[t('Budget','Bajet'),t('Pack','Bungkus'),t('Route','Laluan'),t('Network','Rangkaian'),t('Ledger','Lejar'),t('Review','Semakan')];$('#day').textContent=t(`Day ${s.day}`,`Hari ${s.day}`);$('#steps').innerHTML=phaseNames.map((n,i)=>`<li ${phases[i]===s.phase?'aria-current="step" class="active"':''}>${n}</li>`).join('');const stepList=$('#steps'),activeStep=stepList?.querySelector('.active');if(stepList&&activeStep)stepList.scrollLeft=Math.max(0,activeStep.offsetLeft-(stepList.clientWidth-activeStep.clientWidth)/2);
+ $('#practice-tools').hidden=!atHome;document.body.classList.toggle('at-menu',atHome);$('#lang').textContent=t('Bahasa Melayu','English');$('#home').hidden=!atHome;$('#game').hidden=atHome;$('#to-menu').hidden=atHome;$('#to-menu').disabled=busy;$('#restart').hidden=atHome;$('#start-shift').textContent=started?t('Resume shift','Sambung syif'):profiles.signedIn()?t('Enter shop','Masuk kedai'):t('Play as guest','Main sebagai tetamu'); profiles.paint();paintPlayer();if(!busy)profiles.save(s,started);applyTheme();applyViewMode();audio?.paintButton?.();syncGameMenu?.();
+
+ const phaseNames=[t('Budget','Bajet'),t('Pack','Bungkus'),t('Route','Laluan'),t('Network','Rangkaian'),t('Ledger','Lejar'),t('Review','Semakan')];
+ const curIdx=phases.indexOf(s.phase);
+ $('#day').textContent=t(`Day ${s.day}`,`Hari ${s.day}`);
+ $('#steps').innerHTML=phaseNames.map((n,i)=>`<li ${i<curIdx?'class="done"':i===curIdx?'aria-current="step" class="active"':''}>${n}</li>`).join('');
+ const stepList=$('#steps'),activeStep=stepList?.querySelector('.active');
+ if(stepList&&activeStep)stepList.scrollLeft=Math.max(0,activeStep.offsetLeft-(stepList.clientWidth-activeStep.clientWidth)/2);
+
  const m=s.map, o=s.order, mapView=!atHome&&['route','tree'].includes(s.phase);
  $('#scene-title').textContent=mapView?`${t('Delivery map','Peta penghantaran')} · ${skinLabel(m.skin)}`:t('The grocery counter','Kaunter kedai runcit');
  const status=$('#scene-status');status.hidden=!loading&&!failed;status.textContent=failed?t('3D view unavailable. All tasks can still be played in the panel.','Paparan 3D tidak tersedia. Semua tugasan masih boleh dimainkan melalui panel.'):t(`Opening models ${progress.join(' / ')}…`,`Memuatkan model ${progress.join(' / ')}…`);
+
+ let headHtml='', scrollHtml='', footHtml='';
  const kmNow=mapDistance(m,s.path), l=shiftLedger(o,s.phase==='goal'?m.optimal.km:kmNow);
- let body='';
 
- if(s.phase==='goal'){
-  const inc=l.sales+l.passive, target10=Math.round(l.reserve*10*100)/100, unreal=Math.round(inc*10*100)/100;
-  body=h(t('Open the shop','Buka kedai runcit'))+p(t(`Set a SMART target for the emergency fund. Based on today’s ${o.totalQty}-item order and kiosk rent, the shop expects ${rm(inc)} income per shift and plans to save 10% (${rm(l.reserve)}) each shift. Which target matches that plan?`,`Tetapkan matlamat SMART untuk dana kecemasan. Berdasarkan pesanan ${o.totalQty} buah dan sewa kiosk hari ini, kedai menjangka pendapatan ${rm(inc)} setiap syif dan merancang menyimpan 10% (${rm(l.reserve)}) setiap syif. Matlamat manakah sepadan dengan pelan itu?`))+ticket(row(t('Expected shift income','Anggaran pendapatan syif'),rm(inc))+row(t('Planning period','Tempoh perancangan'),t('10 shifts','10 syif'))+row(t('10% savings per shift','Simpanan 10% setiap syif'),rm(l.reserve)))+choices(btn('goal0',t(`Save ${rm(target10)} in 10 shifts`,`Simpan ${rm(target10)} dalam 10 syif`))+btn('goal1',t(`Save ${rm(unreal)} in 10 shifts`,`Simpan ${rm(unreal)} dalam 10 syif`))+btn('goal2',t('Save more someday','Simpan lebih banyak suatu hari nanti')));
+ if(dockTab==='guide'){
+  const idx=Math.max(0,Math.min(LESSONS.length-1,dockGuidePage));
+  const lesson=LESSONS[idx], bm=lang==='bm';
+  headHtml=`<h2>${t('How to play','Cara bermain')}</h2>
+    <div class="dock-guide-tabs">${LESSONS.map((x,i)=>`<button type="button" data-dock-guide="${i}" aria-pressed="${idx===i}">${i+1}. ${x[bm?1:2]}</button>`).join('')}</div>`;
+  scrollHtml=`<p><small>${t('Station','Stesen')} ${idx+1} / ${LESSONS.length} · ${lesson[7].replaceAll('Bab',t('Chapter','Bab'))}</small></p>
+    <h3>${lesson[bm?3:4]}</h3>
+    <img class="dock-guide-img" width="600" height="450" src="./assets/manual/${lesson[0]}-${lang}.webp" alt="${t('Game view: ','Paparan permainan: ')+lesson[bm?1:2]}">
+    <p>${lesson[bm?5:6]}</p>
+    ${[2,3].includes(idx)?act(btn('workshop',t('Try the map workshop','Cuba bengkel peta'))):''}`;
+  footHtml=act(
+    `<button type="button" data-dock-guide="prev" ${idx===0?'disabled':''}>${t('Previous','Sebelumnya')}</button>`
+    +(idx<LESSONS.length-1
+      ?`<button type="button" data-dock-guide="next">${t('Next station','Stesen seterusnya')}</button>`
+      :`<button type="button" data-dock-tab="task" class="primary">${t('Back to task','Kembali ke tugasan')}</button>`)
+  );
+ }else if(dockTab==='settings'){
+  const tLbl=themeButtonLabel(theme,lang);
+  const vLbl=viewModeLabel(viewMode,lang);
+  const fsSupported=Boolean(document.documentElement.requestFullscreen);
+  const fsText=fullscreenLabel(Boolean(document.fullscreenElement),lang);
+  const s3Lbl=sceneToggleLabel(sceneCollapsed,lang);
+  headHtml=`<h2>${t('Settings','Tetapan')}</h2>`;
+  scrollHtml=`<section class="settings-section">
+      <h3>${t('Language & Display','Bahasa & Paparan')}</h3>
+      <div class="settings-row-grid">
+        <div class="settings-item"><span>${t('Theme','Tema warna')}</span><button type="button" data-dock-setting="theme" aria-pressed="${theme==='dark'}">${tLbl.text}</button></div>
+        <div class="settings-item"><span>${t('Language','Bahasa')}</span><button type="button" data-dock-setting="lang">${t('Bahasa Melayu','English')}</button></div>
+        <div class="settings-item"><span>${t('Screen layout','Mod paparan')}</span><button type="button" data-dock-setting="view" aria-pressed="${viewMode!=='auto'}">${vLbl.text}</button></div>
+        ${fsSupported?`<div class="settings-item"><span>${t('Window','Skrin')}</span><button type="button" data-dock-setting="fullscreen">${fsText}</button></div>`:''}
+        <div class="settings-item"><span>${t('3D Scene','Paparan 3D')}</span><button type="button" data-dock-setting="3d" aria-pressed="${sceneCollapsed}">${s3Lbl.text}</button></div>
+      </div>
+    </section>
+    <section class="settings-section">
+      <h3>${t('Audio & Volume','Bunyi & Kelantangan')}</h3>
+      <div id="dock-audio-mount"></div>
+    </section>`;
+  footHtml=act(`<button type="button" data-dock-tab="task" class="primary">${t('Back to task','Kembali ke tugasan')}</button>`);
+ }else{
+  const key=stageKey(), value=marks(s.stageErrors?.[key]||0), needEdges=Object.keys(m.nodes).length-1;
+  const tip={goal:t('Multiply 10% shift savings by 10 shifts.','Darabkan simpanan 10% setiap syif dengan 10 syif.'),order:t('Pack each exact fruit quantity, then count wholesale cost of sold + reserve units.','Bungkus setiap kuantiti buah yang tepat, kemudian kira kos borong unit dijual + simpanan.'),route:t('Compare total kilometres along legal routes.','Bandingkan jumlah kilometer pada laluan sah.'),tree:t(`Connect all ${needEdges+1} locations using ${needEdges} edges without a cycle.`,`Hubungkan semua ${needEdges+1} lokasi dengan ${needEdges} tepi tanpa kitaran.`),cash:t('Subtract every cash payment, including stock purchases.','Tolak semua bayaran tunai termasuk belian stok.'),save:t('Take 10% of sales plus kiosk rent received.','Ambil 10% daripada jumlah jualan dan sewa kiosk diterima.')};
+  let footActs='';
+
+  if(key!=='result'&&!passed(value)){
+   headHtml=h(t('Stage below 60% — repeat whole stage','Peringkat di bawah 60% — ulang keseluruhan peringkat'));
+   scrollHtml=`<p class="notice error" role="status">${t(`Your stage score dropped to ${markPercent(value)}% (${value}/1000), below the 60% pass mark. Repeat the entire stage to continue.`,`Markah peringkat anda turun ke ${markPercent(value)}% (${value}/1000), di bawah markah lulus 60%. Ulang keseluruhan peringkat ini untuk meneruskan.`)}</p>`+p(tip[key]);
+   footActs=act(btn('retry-stage',t('Repeat whole stage','Ulang keseluruhan peringkat'),'primary')+btn('repeat-shift',t('Repeat whole shift','Ulang keseluruhan syif'),'option'));
+  }else if(s.phase==='goal'){
+   const inc=l.sales+l.passive, target10=Math.round(l.reserve*10*100)/100, unreal=Math.round(inc*10*100)/100;
+   headHtml=h(t('Open the shop','Buka kedai runcit'));
+   scrollHtml=p(t(`Set a SMART target for the emergency fund. Based on today’s ${o.totalQty}-item order and kiosk rent, the shop expects ${rm(inc)} income per shift and plans to save 10% (${rm(l.reserve)}) each shift. Which target matches that plan?`,`Tetapkan matlamat SMART untuk dana kecemasan. Berdasarkan pesanan ${o.totalQty} buah dan sewa kiosk hari ini, kedai menjangka pendapatan ${rm(inc)} setiap syif dan merancang menyimpan 10% (${rm(l.reserve)}) setiap syif. Matlamat manakah sepadan dengan pelan itu?`))+ticket(row(t('Expected shift income','Anggaran pendapatan syif'),rm(inc))+row(t('Planning period','Tempoh perancangan'),t('10 shifts','10 syif'))+row(t('10% savings per shift','Simpanan 10% setiap syif'),rm(l.reserve)))+choices(btn('goal0',t(`Save ${rm(target10)} in 10 shifts`,`Simpan ${rm(target10)} dalam 10 syif`))+btn('goal1',t(`Save ${rm(unreal)} in 10 shifts`,`Simpan ${rm(unreal)} dalam 10 syif`))+btn('goal2',t('Save more someday','Simpan lebih banyak suatu hari nanti')));
+  }else if(s.phase==='order'){
+   const packedCount=totalPacked(), allPacked=isOrderPacked();
+   const orderRows=o.items.map(it=>row(`${fruit(it.product)} (${rm(it.unit)} ${t('sell','jual')} · ${rm(it.buy)} ${t('cost','kos')} · +${it.unsold} ${t('reserve','stok')})`,`${s.packed[it.product]||0} / ${it.qty}`)).join('');
+   const budgetChoices=[{act:'budget-correct',val:o.stockPaid},{act:'budget-cogs',val:o.cogs},{act:'budget-sales',val:o.sales}];
+   const rot=s.seed%3;
+   const rotated=budgetChoices.map((_,i)=>budgetChoices[(i+rot)%3]);
+   headHtml=h(t('Pack order & budget','Bungkus pesanan & bajet'));
+   scrollHtml=p(t(`AI Order for ${destLabel(m)}: pack the exact ${o.totalQty}-fruit basket into the crate, then verify wholesale procurement cash needed against your operating budget.`,`Pesanan AI untuk ${destLabel(m)}: bungkus tepat ${o.totalQty} biji buah ke dalam peti, kemudian sahkan tunai belian stok borong daripada bajet operasi.`))+ticket(row(t('Target basket','Sasaran bakul'),`${o.totalQty} ${t('items','biji')} · ${destLabel(m)}`)+orderRows+row(t('Packed total','Jumlah dibungkus'),`${packedCount} / ${o.totalQty}`)+row(t('Assigned budget','Bajet diperuntukkan'),rm(l.budgetAssigned)))+p(`<small>${t('Bab 10 rule: 1 extra reserve unit per fruit stays unsold Asset Inventory (not COGS), though cash pays for all stocked units now.','Peraturan Bab 10: 1 unit simpanan tambahan bagi setiap jenis buah kekal sebagai Aset Inventori belum dijual (bukan KBD), namun tunai membayar semua stok yang dibeli.')}</small>`)+choices(Object.keys(SHIFT_FRUITS).map(k=>btn('pack-'+k,fruit(k),'option',allPacked||s.budgetChecked)).join(''),'grid')+(allPacked&&!s.budgetChecked?`<p><strong>${t(`Confirm total wholesale stock payment (sold + ${o.items.length} reserve units):`,`Sahkan jumlah bayaran stok borong (dijual + ${o.items.length} unit simpanan):`)}</strong></p>`+choices(rotated.map(c=>btn(c.act,rm(c.val))).join(''),'stack'):'');
+   footActs=act(btn('pack-undo',t('Remove last fruit','Keluarkan buah terakhir'),'option',packedCount===0||s.budgetChecked)+btn('seal',t('Seal & plan delivery','Tutup bungkusan dan rancang laluan'),'primary',!allPacked||!s.budgetChecked));
+  }else if(s.phase==='route'){
+   const atEnd=s.path.at(-1)===m.end, hops=s.path.slice(1).map((b,i)=>mapStep(m,s.path[i],b)), onPath=k=>s.path.includes(k);
+   const distLabel=hops.length>1?`${hops.join(' + ')} = ${kmNow} km`:`${kmNow} km`;
+   const budgetLeft=Math.round((l.budgetAfterStock-l.fuel)*100)/100;
+   const nodeTag=k=>k===m.start?`${k} (${t('Shop','Kedai')})`:k===m.end?`${k} (${m.destType==='school'?t('School','Sekolah'):t('House','Rumah')})`:k;
+   headHtml=h(t('Find the shortest route','Cari laluan terpendek'))+`<p class="skin-badge">${t('Map skin','Tema peta')}: <strong>${skinLabel(m.skin)}</strong> · ${t('Start','Mula')} <b>${m.start}</b> → ${destLabel(m)}</p>`;
+   scrollHtml=p(atEnd?t(`Ready to dispatch: ${destLabel(m)} reached. Fuel bill: ${kmNow} km × ${rm(o.rate)}/km = ${rm(l.fuel)}. Dispatch or undo to try another route.`,`Sedia untuk dihantar: ${destLabel(m)} dicapai. Kos bahan api: ${kmNow} km × ${rm(o.rate)}/km = ${rm(l.fuel)}. Hantar van atau undur untuk cuba laluan lain.`):t(`Click an adjacent road or vertex from ${m.start} to ${destLabel(m)}. Active hops glow green. Click Undo or re-click a green vertex/road to step back.`,`Klik jalan atau bucu bersebelahan dari ${m.start} ke ${destLabel(m)}. Laluan aktif menyala hijau. Klik Undur atau klik semula bucu/jalan hijau untuk berpatah balik.`))+routeMap2d(m,s.path)+ticket(row(t('Route','Laluan'),s.path.join(' → '))+row(t('Distance × rate','Jarak × kadar'),`${distLabel} × ${rm(o.rate)}/km = ${rm(l.fuel)}`)+row(t('Fuel budget left','Baki bajet bahan api'),rm(budgetLeft)))+choices(Object.keys(m.nodes).map(k=>`<button type="button" data-act="node-${k}" class="${onPath(k)?'option active-node':'option'}" aria-pressed="${onPath(k)}" ${busy||(atEnd&&!onPath(k))?'disabled':''}>${nodeTag(k)}</button>`).join(''),'grid')+`<p class="map-key"><small>${t('Map key: orange = start (A) · red = destination (F) · glowing green = active road · — two-way · → one-way','Petunjuk peta: jingga = mula (A) · merah = destinasi (F) · hijau bercahaya = laluan aktif · — dua hala · → sehala')}</small></p>`+`<details><summary>${t('Road distances & directions','Jarak dan arah jalan')}</summary>${m.edges.map(e=>row(edgeText(e),`${e.km} km`)).join('')}</details>`+act(btn('mission',t('Chapter 5: Dispatch challenge','Bab 5: Cabaran penghantaran'),'option',busy)+btn('workshop',t('Inspect junctions & subgraphs','Periksa simpang dan subgraf'),'option',busy));
+   footActs=act(btn('undo',t('Undo','Undur'),'option',s.path.length===1||busy)+btn('drive',busy?t('Van on the road…','Van dalam perjalanan…'):t('Dispatch van','Hantar van'),'primary',!atEnd||busy));
+  }else if(s.phase==='tree'){
+   const vCount=Object.keys(m.nodes).length, needE=vCount-1;
+   headHtml=h(t('Connect the neighbourhood','Hubungkan kejiranan'));
+   scrollHtml=p(t(`Plan coverage for a batch of deliveries, not one van journey. Choose roads that connect all ${vCount} vertices (${needE} edges) without a cycle. Ignore traffic direction for this undirected plan.`,`Rancang liputan penghantaran berkelompok, bukan satu perjalanan van. Pilih jalan yang menghubungkan semua ${vCount} bucu (${needE} tepi) tanpa kitaran. Abaikan arah trafik untuk pelan graf tak terarah ini.`))+ticket(row(t('Edges selected','Tepi dipilih'),`${s.selected.length} / ${needE}`))+choices(m.edges.map((e,i)=>`<button class="edge ${s.selected.includes(i)?'active':''}" data-act="edge-${i}" aria-pressed="${s.selected.includes(i)}">${edgeText(e,true)} · ${e.km} km</button>`).join(''),'grid')+act(btn('mission',t('Chapter 5: Dispatch challenge','Bab 5: Cabaran penghantaran'),'option',busy)+btn('workshop',t('Inspect junctions & subgraphs','Periksa simpang dan subgraf'),'option',busy));
+   footActs=act(btn('tree',t('Check network','Semak rangkaian'),'primary'));
+  }else if(s.phase==='ledger'){
+   const q=s.book===0,correct=q?l.cash:l.reserve,opts=q?[l.profit,l.cash,l.sales]:[l.reserve,l.sales+l.passive,Math.round((l.sales+l.passive)*50)/100];
+   headHtml=h(t('Close the till','Tutup kaunter'));
+   scrollHtml=p(q?t('How much cash did the shop gain or lose today, before transferring savings? Include the full cash payment for stock.','Berapakah pertambahan atau pengurangan tunai hari ini sebelum pindahan simpanan? Kira seluruh bayaran tunai untuk stok.'):t('Transfer 10% of today’s total income to the emergency fund. How much should you move?','Pindahkan 10% daripada jumlah pendapatan hari ini ke dana kecemasan. Berapakah jumlah pindahan?'))+ticket(row(t(`Sales (${o.totalQty} items) · active income`,`Jualan (${o.totalQty} biji) · pendapatan aktif`),rm(l.sales))+row(t('Kiosk-space rent received · passive income','Sewa tapak kiosk diterima · pendapatan pasif'),rm(l.passive))+row(t('Rent · fixed expense','Sewa · perbelanjaan tetap'),rm(l.fixed))+row(t('Stock bought · variable expense','Belian stok · perbelanjaan tidak tetap'),rm(l.stockPaid))+row(t('Fuel · variable expense','Bahan api · perbelanjaan tidak tetap'),rm(l.fuel)))+p(t(`${o.items.length} unsold reserve units worth ${rm(l.inventory)} remain Asset Inventory (not COGS). Cost of goods sold: ${rm(l.cost)}.`,`${o.items.length} unit simpanan belum dijual bernilai ${rm(l.inventory)} kekal sebagai Aset Inventori (bukan KBD). Kos Barang Dijual: ${rm(l.cost)}.`))+choices(opts.map(n=>btn(`book-${n===correct?'correct':'wrong'}`,rm(n))).join(''));
+  }else if(s.phase==='result'){
+   const mastery=shiftMastery(s.points,5),b=m.optimal;
+   const allStagesOk=['goal','order','route','tree','cash','save'].every(k=>passed(s.stageMarks?.[k]??1000));
+   const shiftPassed=mastery.passed&&allStagesOk;
+   headHtml=shiftPassed?h(t('Shift complete','Syif selesai')):h(t('Shift below 60% — repeat whole shift','Syif di bawah 60% — ulang keseluruhan syif'));
+   const statusBanner=shiftPassed?p(t(`${mastery.passedChecks} of 5 first-attempt checks correct (${mastery.percent}% · Passed · Min 60%). Stage pass mark: 600/1000 (60%).`,`${mastery.passedChecks} daripada 5 semakan betul pada percubaan pertama (${mastery.percent}% · Lulus · Min 60%). Markah lulus peringkat: 600/1000 (60%).`)):`<p class="notice error" role="status">${t(`Shift mastery is ${mastery.percent}% (${mastery.passedChecks} of 5 checks), below the 60% pass mark. You must repeat this whole shift before opening the next day.`,`Penguasaan syif ialah ${mastery.percent}% (${mastery.passedChecks} daripada 5 semakan), di bawah markah lulus 60%. Anda mesti mengulang keseluruhan syif ini sebelum membuka hari seterusnya.`)}</p>`;
+   const topics={goal:t('savings targets','matlamat simpanan'),order:t('fruit budgeting','bajet belian buah'),route:t('weighted routes','laluan berpemberat'),tree:t('tree connectivity','keterhubungan pokok'),cash:t('cash flow','aliran tunai'),save:t('emergency savings','simpanan kecemasan')};
+   const rev=summary(s.attempts).review[0];
+   scrollHtml=statusBanner+ticket(row(t('Map skin','Tema peta'),skinLabel(m.skin))+row(t('Your route','Laluan anda'),`${s.path.join(' → ')} · ${kmNow} km`)+row(t('Shortest route','Laluan terpendek'),`${b.path.join(' → ')} · ${b.km} km`)+row(t('Unsold inventory asset','Aset inventori belum dijual'),rm(l.inventory))+row(t('Operating profit','Untung operasi'),rm(l.profit))+row(t('Net cash flow','Aliran tunai bersih'),`${rm(l.cash)} · ${l.cash===0?t('balanced','seimbang'):l.cash<0?t('deficit','kurangan'):t('surplus','lebihan')}`)+row(t('Cash left after savings','Perubahan tunai selepas simpanan'),rm(l.available))+row(t('Emergency fund to date','Dana kecemasan terkumpul'),rm(s.bank+l.reserve)))+ticket(Object.entries(s.stageMarks||{}).map(([k,v])=>row(({goal:t('Budget','Bajet'),order:t('Pack','Bungkus'),route:t('Route','Laluan'),tree:t('Network','Rangkaian'),cash:t('Cash flow','Aliran tunai'),save:t('Savings','Simpanan')})[k],`${v}/1000 (${markPercent(v)}%)`)).join(''))+`<details><summary>${t('Review the five checks','Semak lima tugasan')}</summary>${['goal','route','tree','cash','save'].map((k,i)=>row([t('Savings target','Matlamat simpanan'),t('Shortest route','Laluan terpendek'),t('Tree','Pokok'),t('Cash flow','Aliran tunai'),t('Emergency transfer','Pindahan dana kecemasan')][i],s.points[k]?t('Correct','Betul'):t('Review','Ulang kaji'))).join('')}</details>`+(rev?p(t('Practise next: ','Latihan seterusnya: ')+topics[rev]+'.'):'');
+   const finishCta=shiftPassed?btn('next',t('Open next shift','Buka syif seterusnya'),'primary'):btn('repeat-shift',t('Repeat whole shift','Ulang keseluruhan syif'),'primary');
+   footActs=act(finishCta);
+  }
+
+  const stageMarkHtml=key!=='result'?`<small class="score-note">${t(`Stage marks: ${value}/1000 (${markPercent(value)}%) · Pass: 600 (60%).`,`Markah peringkat: ${value}/1000 (${markPercent(value)}%) · Lulus: 600 (60%).`)}</small>`:'';
+  const scoreText=t('Checked decisions count toward score. Undo is practice.','Keputusan disemak dikira dalam skor. Undur ialah latihan.');
+  const noticeHtml=feedback?`<p class="notice ${feedback.error?'error':'success'}" role="status">${feedback[lang]}</p>`:'';
+  footHtml=noticeHtml+footActs+scoreStrip(s.attempts,t)+stageMarkHtml+`<small class="score-note">${scoreText}${s.partialScore?t(' Attempt counts start from this update.',' Kiraan percubaan bermula dari kemas kini ini.'):''}</small>`;
  }
 
- if(s.phase==='order'){
-  const packedCount=totalPacked(), allPacked=isOrderPacked();
-  const orderRows=o.items.map(it=>row(`${fruit(it.product)} (${rm(it.unit)} ${t('sell','jual')} · ${rm(it.buy)} ${t('cost','kos')} · +${it.unsold} ${t('reserve','stok')})`,`${s.packed[it.product]||0} / ${it.qty}`)).join('');
-  const budgetChoices=[{act:'budget-correct',val:o.stockPaid},{act:'budget-cogs',val:o.cogs},{act:'budget-sales',val:o.sales}];
-  const rot=s.seed%3;
-  const rotated=budgetChoices.map((_,i)=>budgetChoices[(i+rot)%3]);
-  body=h(t('Pack order & budget','Bungkus pesanan & bajet'))+p(t(`AI Order for ${destLabel(m)}: pack the exact ${o.totalQty}-fruit basket into the crate, then verify wholesale procurement cash needed against your operating budget.`,`Pesanan AI untuk ${destLabel(m)}: bungkus tepat ${o.totalQty} biji buah ke dalam peti, kemudian sahkan tunai belian stok borong daripada bajet operasi.`))+ticket(row(t('Target basket','Sasaran bakul'),`${o.totalQty} ${t('items','biji')} · ${destLabel(m)}`)+orderRows+row(t('Packed total','Jumlah dibungkus'),`${packedCount} / ${o.totalQty}`)+row(t('Assigned budget','Bajet diperuntukkan'),rm(l.budgetAssigned)))+p(`<small>${t('Bab 10 rule: 1 extra reserve unit per fruit stays unsold Asset Inventory (not COGS), though cash pays for all stocked units now.','Peraturan Bab 10: 1 unit simpanan tambahan bagi setiap jenis buah kekal sebagai Aset Inventori belum dijual (bukan KBD), namun tunai membayar semua stok yang dibeli.')}</small>`)+choices(Object.keys(SHIFT_FRUITS).map(k=>btn('pack-'+k,fruit(k),'option',allPacked||s.budgetChecked)).join(''),'grid')+(allPacked&&!s.budgetChecked?`<p><strong>${t(`Confirm total wholesale stock payment (sold + ${o.items.length} reserve units):`,`Sahkan jumlah bayaran stok borong (dijual + ${o.items.length} unit simpanan):`)}</strong></p>`+choices(rotated.map(c=>btn(c.act,rm(c.val))).join(''),'stack'):'')+act(btn('pack-undo',t('Remove last fruit','Keluarkan buah terakhir'),'option',packedCount===0||s.budgetChecked)+btn('seal',t('Seal & plan delivery','Tutup bungkusan dan rancang laluan'),'primary',!allPacked||!s.budgetChecked));
- }
+ panel.innerHTML=`${dockBarHtml()}<div class="panel-head">${headHtml}</div><div class="panel-scroll-wrap"><div class="panel-scroll">${scrollHtml}</div></div><div class="panel-foot">${footHtml}</div>`;
+ panel.dataset.phase=s.phase;
+ if(dockTab==='settings')audio.mountControls($('#dock-audio-mount'));
+ bindPanelScrollCue();
 
- if(s.phase==='route'){
-  const atEnd=s.path.at(-1)===m.end, hops=s.path.slice(1).map((b,i)=>mapStep(m,s.path[i],b)), onPath=k=>s.path.includes(k);
-  const distLabel=hops.length>1?`${hops.join(' + ')} = ${kmNow} km`:`${kmNow} km`;
-  const budgetLeft=Math.round((l.budgetAfterStock-l.fuel)*100)/100;
-  const nodeTag=k=>k===m.start?`${k} (${t('Shop','Kedai')})`:k===m.end?`${k} (${m.destType==='school'?t('School','Sekolah'):t('House','Rumah')})`:k;
-  body=h(t('Find the shortest route','Cari laluan terpendek'))+`<p class="skin-badge">${t('Map skin','Tema peta')}: <strong>${skinLabel(m.skin)}</strong> · ${t('Start','Mula')} <b>${m.start}</b> → ${destLabel(m)}</p>`+p(atEnd?t(`Ready to dispatch: ${destLabel(m)} reached. Fuel bill: ${kmNow} km × ${rm(o.rate)}/km = ${rm(l.fuel)}. Dispatch or undo to try another route.`,`Sedia untuk dihantar: ${destLabel(m)} dicapai. Kos bahan api: ${kmNow} km × ${rm(o.rate)}/km = ${rm(l.fuel)}. Hantar van atau undur untuk cuba laluan lain.`):t(`Click an adjacent road or vertex from ${m.start} to ${destLabel(m)}. Active hops glow green. Click Undo or re-click a green vertex/road to step back.`,`Klik jalan atau bucu bersebelahan dari ${m.start} ke ${destLabel(m)}. Laluan aktif menyala hijau. Klik Undur atau klik semula bucu/jalan hijau untuk berpatah balik.`))+routeMap2d(m,s.path)+ticket(row(t('Route','Laluan'),s.path.join(' → '))+row(t('Distance × rate','Jarak × kadar'),`${distLabel} × ${rm(o.rate)}/km = ${rm(l.fuel)}`)+row(t('Fuel budget left','Baki bajet bahan api'),rm(budgetLeft)))+choices(Object.keys(m.nodes).map(k=>`<button type="button" data-act="node-${k}" class="${onPath(k)?'option active-node':'option'}" aria-pressed="${onPath(k)}" ${busy||(atEnd&&!onPath(k))?'disabled':''}>${nodeTag(k)}</button>`).join(''),'grid')+`<p class="map-key"><small>${t('Map key: orange = start (A) · red = destination (F) · glowing green = active road · — two-way · → one-way','Petunjuk peta: jingga = mula (A) · merah = destinasi (F) · hijau bercahaya = laluan aktif · — dua hala · → sehala')}</small></p>`+`<details><summary>${t('Road distances & directions','Jarak dan arah jalan')}</summary>${m.edges.map(e=>row(edgeText(e),`${e.km} km`)).join('')}</details>`+act(btn('undo',t('Undo','Undur'),'option',s.path.length===1||busy)+btn('drive',busy?t('Van on the road…','Van dalam perjalanan…'):t('Dispatch van','Hantar van'),'primary',!atEnd||busy));
- }
-
- if(s.phase==='tree'){
-  const vCount=Object.keys(m.nodes).length, needEdges=vCount-1;
-  body=h(t('Connect the neighbourhood','Hubungkan kejiranan'))+p(t(`Plan coverage for a batch of deliveries, not one van journey. Choose roads that connect all ${vCount} vertices (${needEdges} edges) without a cycle. Ignore traffic direction for this undirected plan.`,`Rancang liputan penghantaran berkelompok, bukan satu perjalanan van. Pilih jalan yang menghubungkan semua ${vCount} bucu (${needEdges} tepi) tanpa kitaran. Abaikan arah trafik untuk pelan graf tak terarah ini.`))+ticket(row(t('Edges selected','Tepi dipilih'),`${s.selected.length} / ${needEdges}`))+choices(m.edges.map((e,i)=>`<button class="edge ${s.selected.includes(i)?'active':''}" data-act="edge-${i}" aria-pressed="${s.selected.includes(i)}">${edgeText(e,true)} · ${e.km} km</button>`).join(''),'grid')+act(btn('tree',t('Check network','Semak rangkaian'),'primary'));
- }
-
- if(s.phase==='ledger'){
-  const q=s.book===0,correct=q?l.cash:l.reserve,opts=q?[l.profit,l.cash,l.sales]:[l.reserve,l.sales+l.passive,Math.round((l.sales+l.passive)*50)/100];
-  body=h(t('Close the till','Tutup kaunter'))+p(q?t('How much cash did the shop gain or lose today, before transferring savings? Include the full cash payment for stock.','Berapakah pertambahan atau pengurangan tunai hari ini sebelum pindahan simpanan? Kira seluruh bayaran tunai untuk stok.'):t('Transfer 10% of today’s total income to the emergency fund. How much should you move?','Pindahkan 10% daripada jumlah pendapatan hari ini ke dana kecemasan. Berapakah jumlah pindahan?'))+ticket(row(t(`Sales (${o.totalQty} items) · active income`,`Jualan (${o.totalQty} biji) · pendapatan aktif`),rm(l.sales))+row(t('Kiosk-space rent received · passive income','Sewa tapak kiosk diterima · pendapatan pasif'),rm(l.passive))+row(t('Rent · fixed expense','Sewa · perbelanjaan tetap'),rm(l.fixed))+row(t('Stock bought · variable expense','Belian stok · perbelanjaan tidak tetap'),rm(l.stockPaid))+row(t('Fuel · variable expense','Bahan api · perbelanjaan tidak tetap'),rm(l.fuel)))+p(t(`${o.items.length} unsold reserve units worth ${rm(l.inventory)} remain Asset Inventory (not COGS). Cost of goods sold: ${rm(l.cost)}.`,`${o.items.length} unit simpanan belum dijual bernilai ${rm(l.inventory)} kekal sebagai Aset Inventori (bukan KBD). Kos Barang Dijual: ${rm(l.cost)}.`))+choices(opts.map(n=>btn(`book-${n===correct?'correct':'wrong'}`,rm(n))).join(''));
- }
-
- if(s.phase==='result'){
-  const mastery=shiftMastery(s.points,5),b=m.optimal;
-  const allStagesOk=['goal','order','route','tree','cash','save'].every(k=>passed(s.stageMarks?.[k]??1000));
-  const shiftPassed=mastery.passed&&allStagesOk;
-  const heading=shiftPassed?h(t('Shift complete','Syif selesai')):h(t('Shift below 60% — repeat whole shift','Syif di bawah 60% — ulang keseluruhan syif'));
-  const statusBanner=shiftPassed?p(t(`${mastery.passedChecks} of 5 first-attempt checks correct (${mastery.percent}% · Passed · Min 60%). Stage pass mark: 600/1000 (60%).`,`${mastery.passedChecks} daripada 5 semakan betul pada percubaan pertama (${mastery.percent}% · Lulus · Min 60%). Markah lulus peringkat: 600/1000 (60%).`)):`<p class="notice error" role="status">${t(`Shift mastery is ${mastery.percent}% (${mastery.passedChecks} of 5 checks), below the 60% pass mark. You must repeat this whole shift before opening the next day.`,`Penguasaan syif ialah ${mastery.percent}% (${mastery.passedChecks} daripada 5 semakan), di bawah markah lulus 60%. Anda mesti mengulang keseluruhan syif ini sebelum membuka hari seterusnya.`)}</p>`;
-  const finishCta=shiftPassed?btn('next',t('Open next shift','Buka syif seterusnya'),'primary'):btn('repeat-shift',t('Repeat whole shift','Ulang keseluruhan syif'),'primary');
-  body=heading+statusBanner+ticket(row(t('Map skin','Tema peta'),skinLabel(m.skin))+row(t('Your route','Laluan anda'),`${s.path.join(' → ')} · ${kmNow} km`)+row(t('Shortest route','Laluan terpendek'),`${b.path.join(' → ')} · ${b.km} km`)+row(t('Unsold inventory asset','Aset inventori belum dijual'),rm(l.inventory))+row(t('Operating profit','Untung operasi'),rm(l.profit))+row(t('Net cash flow','Aliran tunai bersih'),`${rm(l.cash)} · ${l.cash===0?t('balanced','seimbang'):l.cash<0?t('deficit','kurangan'):t('surplus','lebihan')}`)+row(t('Cash left after savings','Perubahan tunai selepas simpanan'),rm(l.available))+row(t('Emergency fund to date','Dana kecemasan terkumpul'),rm(s.bank+l.reserve)))+`<details><summary>${t('Review the five checks','Semak lima tugasan')}</summary>${['goal','route','tree','cash','save'].map((k,i)=>row([t('Savings target','Matlamat simpanan'),t('Shortest route','Laluan terpendek'),t('Tree','Pokok'),t('Cash flow','Aliran tunai'),t('Emergency transfer','Pindahan dana kecemasan')][i],s.points[k]?t('Correct','Betul'):t('Review','Ulang kaji'))).join('')}</details>`+act(finishCta);
- }
-
- if(mapView)body+=act(btn('mission',t('Chapter 5: Dispatch challenge','Bab 5: Cabaran penghantaran'),'option',busy));
- if(mapView)body+=act(btn('workshop',t('Inspect junctions & subgraphs','Periksa simpang dan subgraf'),'option',busy));
- const key=stageKey(),value=marks(s.stageErrors?.[key]||0),needEdges=Object.keys(m.nodes).length-1;
- const tip={goal:t('Multiply 10% shift savings by 10 shifts.','Darabkan simpanan 10% setiap syif dengan 10 syif.'),order:t('Pack each exact fruit quantity, then count wholesale cost of sold + reserve units.','Bungkus setiap kuantiti buah yang tepat, kemudian kira kos borong unit dijual + simpanan.'),route:t('Compare total kilometres along legal routes.','Bandingkan jumlah kilometer pada laluan sah.'),tree:t(`Connect all ${needEdges+1} locations using ${needEdges} edges without a cycle.`,`Hubungkan semua ${needEdges+1} lokasi dengan ${needEdges} tepi tanpa kitaran.`),cash:t('Subtract every cash payment, including stock purchases.','Tolak semua bayaran tunai termasuk belian stok.'),save:t('Take 10% of sales plus kiosk rent received.','Ambil 10% daripada jumlah jualan dan sewa kiosk diterima.')};
- if(key!=='result'){
-  if(!passed(value))body=h(t('Stage below 60% — repeat whole stage','Peringkat di bawah 60% — ulang keseluruhan peringkat'))+`<p class="notice error" role="status">${t(`Your stage score dropped to ${markPercent(value)}% (${value}/1000), below the 60% pass mark. Repeat the entire stage to continue.`,`Markah peringkat anda turun ke ${markPercent(value)}% (${value}/1000), di bawah markah lulus 60%. Ulang keseluruhan peringkat ini untuk meneruskan.`)}</p>`+p(tip[key])+act(btn('retry-stage',t('Repeat whole stage','Ulang keseluruhan peringkat'),'primary')+btn('repeat-shift',t('Repeat whole shift','Ulang keseluruhan syif'),'option'));
-  body+=p(t(`Stage marks: ${value}/1000 (${markPercent(value)}%) · Pass: 600 (60%). Each incorrect submission costs 200 marks.`,`Markah peringkat: ${value}/1000 (${markPercent(value)}%) · Lulus: 600 (60%). Setiap jawapan salah menolak 200 markah.`));
- }else{body+=ticket(Object.entries(s.stageMarks||{}).map(([k,v])=>row(({goal:t('Budget','Bajet'),order:t('Pack','Bungkus'),route:t('Route','Laluan'),tree:t('Network','Rangkaian'),cash:t('Cash flow','Aliran tunai'),save:t('Savings','Simpanan')})[k],`${v}/1000 (${markPercent(v)}%)`)).join(''))}
- const scoreText=t('Checked decisions and verified baskets count. Editing routes and Undo are practice.','Keputusan yang disemak dan bungkusan lengkap dikira. Mengubah laluan dan mengundur ialah latihan.');
- body+=scoreStrip(s.attempts,t)+`<small>${scoreText}${s.partialScore?t(' Attempt counts start from this update.',' Kiraan percubaan bermula dari kemas kini ini.'):''}</small>`;
- if(s.phase==='result'){const topics={goal:t('savings targets','matlamat simpanan'),order:t('fruit budgeting','bajet belian buah'),route:t('weighted routes','laluan berpemberat'),tree:t('tree connectivity','keterhubungan pokok'),cash:t('cash flow','aliran tunai'),save:t('emergency savings','simpanan kecemasan')};const rev=summary(s.attempts).review[0];if(rev)body+=p(t('Practise next: ','Latihan seterusnya: ')+topics[rev]+'.')}
- body+=feedback?`<p class="notice ${feedback.error?'error':'success'}" role="status">${feedback[lang]}</p>`:'';panel.innerHTML=body;panel.dataset.phase=s.phase;if(!focus&&previousAction)panel.querySelector(`[data-act="${previousAction}"]:not(:disabled)`)?.focus({preventScroll:true});if(focus){const title=panel.querySelector('h2');title.tabIndex=-1;title.focus({preventScroll:true});if(innerWidth<=960){if(sceneCollapsed)panel.scrollIntoView({block:'start'});else window.scrollTo({top:0})}}
+ if(!focus&&previousAction)panel.querySelector(`[data-act="${previousAction}"]:not(:disabled)`)?.focus({preventScroll:true});
+ if(focus){const title=panel.querySelector('h2');if(title){title.tabIndex=-1;title.focus({preventScroll:true})}if(innerWidth<=960){if(sceneCollapsed)panel.scrollIntoView({block:'start'});else window.scrollTo({top:0})}}
  world?.setState({...s,phase:atHome?'goal':s.phase,product:o.items[0].product,basket:s.packed,packed:totalPacked(),lang});
 }
 
@@ -199,12 +351,42 @@ function routeEdge(edgeIdx){
 function edge(i){if(s.phase!=='tree'||busy||!passed(marks(s.stageErrors?.tree||0)))return;const added=!s.selected.includes(i);s.selected=added?[...s.selected,i]:s.selected.filter(x=>x!==i);audio.play(added?'edgeSelect':'edgeDeselect');feedback=null;render()}
 
 panel.addEventListener('click',event=>{
+ const dt=event.target.closest('[data-dock-tab]');
+ if(dt){
+  const nextTab=dt.dataset.dockTab;
+  dockTab=nextTab==='guide'||nextTab==='settings'?nextTab:'task';
+  if(dockTab==='guide')dockGuidePage=Math.max(0,phases.indexOf(s.phase));
+  panelCollapsed=false;
+  audio.play('click');
+  applyPanelState(true);
+  render(true);
+  return;
+ }
+ const dg=event.target.closest('[data-dock-guide]');
+ if(dg){
+  const v=dg.dataset.dockGuide;
+  if(v==='prev')dockGuidePage=Math.max(0,dockGuidePage-1);
+  else if(v==='next')dockGuidePage=Math.min(LESSONS.length-1,dockGuidePage+1);
+  else dockGuidePage=Math.max(0,Math.min(LESSONS.length-1,Number(v)||0));
+  audio.play('click');
+  render();
+  return;
+ }
+ const ds=event.target.closest('[data-dock-setting]');
+ if(ds){
+  const actKey=ds.dataset.dockSetting;
+  if(actKey==='theme'){toggleTheme();return}
+  if(actKey==='lang'){lang=lang==='en'?'bm':'en';try{localStorage.setItem('shop-route-lang',lang)}catch{}audio.play('click');render();return}
+  if(actKey==='view'){viewMode=nextViewMode(viewMode);try{localStorage.setItem('shop-route-view-mode',viewMode)}catch{}audio.play('click');render();return}
+  if(actKey==='fullscreen'){toggleFullscreen();return}
+  if(actKey==='3d'){sceneCollapsed=!sceneCollapsed;audio.play('click');render();return}
+ }
  const rn=event.target.closest('[data-route-node]');if(rn&&!busy){node(rn.dataset.routeNode);return}
  const re=event.target.closest('[data-route-edge]');if(re&&!busy){routeEdge(Number(re.dataset.routeEdge));return}
  const b=event.target.closest('[data-act]');if(!b||b.disabled||busy)return;const a=b.dataset.act,o=s.order,m=s.map;feedback=null;
  if(a==='repeat-shift'){audio.stopVan(false);generation++;busy=false;s={day:s.day,bank:s.bank,carriedScore:s.carriedScore,seed:s.seed,order:s.order,map:s.map,phase:'goal',packed:{},budgetChecked:false,path:[m.start],selected:[],points:{},miss:{},attempts:{},stageErrors:{},stageMarks:{},goal:false,book:0,done:false};audio.play('shopOpen');enter('goal');return}
  if(a==='retry-stage'){const key=stageKey();s.stageErrors??={};s.stageMarks??={};s.stageErrors[key]=0;s.stageMarks[key]=1000;if(key==='route')s.path=[m.start];if(key==='tree')s.selected=[];if(key==='order'){s.packed={};s.budgetChecked=false}if(key==='cash'||key==='save'){s.book=0;s.stageErrors.cash=0;s.stageErrors.save=0;s.stageMarks.cash=1000;s.stageMarks.save=1000}audio.play('shopOpen');render(true);return}
- if(!passed(marks(s.stageErrors?.[stageKey()]||0)))return;
+ if(!passed(marks(s.stageErrors?.[stageKey()]||0))&&a!=='workshop')return;
  if(a==='mission'){openMission();return}
  if(a==='workshop'){guide.open(s.phase,true,true);return}
  if(a.startsWith('goal')){
@@ -317,6 +499,10 @@ gameMenu.innerHTML=`
         <h3 id="settings-display-head"></h3>
         <div class="settings-row-grid">
           <div class="settings-item">
+            <span id="settings-theme-label"></span>
+            <button id="settings-theme-btn" type="button"></button>
+          </div>
+          <div class="settings-item">
             <span id="settings-lang-label"></span>
             <button id="lang" type="button">EN</button>
           </div>
@@ -380,7 +566,7 @@ function syncGameMenu(){
   }
   $('#menu-resume').hidden=atHome;
   $('#menu-resume').textContent=t('Resume game','Sambung permainan');
-  $('#menu-open-settings').textContent=t('Settings (Audio, Language, Display)','Tetapan (Bunyi, Bahasa, Paparan)');
+  $('#menu-open-settings').textContent=t('Settings (Theme, Audio, Language, Display)','Tetapan (Tema, Bunyi, Bahasa, Paparan)');
   const fsSupported=Boolean(document.documentElement.requestFullscreen);
   const fsText=fullscreenLabel(Boolean(document.fullscreenElement),lang);
   ['#fullscreen-btn','#settings-fullscreen-btn'].forEach(sel=>{
@@ -393,7 +579,8 @@ function syncGameMenu(){
   $('#menu-logout').hidden=!signed;
   $('#menu-logout').textContent=t('Log out','Log keluar');
 
-  $('#settings-display-head').textContent=t('Language & Display','Bahasa & Paparan');
+  $('#settings-display-head').textContent=t('Appearance, Language & Display','Tema, Bahasa & Paparan');
+  $('#settings-theme-label').textContent=t('Theme','Tema warna');
   $('#settings-lang-label').textContent=t('Language','Bahasa');
   $('#settings-view-label').textContent=t('Screen layout','Mod paparan');
   $('#settings-screen-label').textContent=t('Window','Skrin');
@@ -413,6 +600,7 @@ function syncGameMenu(){
   $('#lang').textContent=t('Bahasa Melayu','English');
   $('#lang').setAttribute('aria-label',t('Tukar kepada Bahasa Melayu','Switch to English'));
   document.querySelectorAll('#game-menu [data-en][data-bm]').forEach(el=>el.textContent=el.dataset[lang]);
+  applyTheme();
   audio.paintButton();
   audio.mountControls($('#game-menu-audio'));
   applyViewMode();
@@ -426,7 +614,7 @@ function openGameMenu(tab='menu',triggerEl=null){
   audio.play('modalOpen');
   syncGameMenu();
   if(!gameMenu.open)gameMenu.showModal();
-  const focusSel=menuTab==='settings'?'#lang':atHome?'#menu-open-settings':'#menu-resume';
+  const focusSel=menuTab==='settings'?'#settings-theme-btn':atHome?'#menu-open-settings':'#menu-resume';
   gameMenu.querySelector(focusSel)?.focus({preventScroll:true});
 }
 
@@ -444,6 +632,7 @@ async function toggleFullscreen(){
     else await document.documentElement.requestFullscreen?.();
   }catch{}
   syncGameMenu();
+  if(!atHome&&dockTab==='settings')render();
 }
 
 gameMenu.addEventListener('close',()=>{
@@ -452,13 +641,16 @@ gameMenu.addEventListener('close',()=>{
   if(restoreMenuFocus)menuSourceEl?.focus?.();
   restoreMenuFocus=true;
 });
-document.addEventListener('fullscreenchange',()=>syncGameMenu());
+document.addEventListener('fullscreenchange',()=>{syncGameMenu();if(!atHome&&dockTab==='settings')render()});
 
+$('#theme-toggle').onclick=toggleTheme;
+$('#settings-theme-btn').onclick=toggleTheme;
+$('#panel-toggle').onclick=togglePanel;
 $('#game-menu-btn').onclick=e=>openGameMenu('menu',e.currentTarget);
 $('#home-settings').onclick=e=>openGameMenu('settings',e.currentTarget);
 $('#menu-tab-main').onclick=()=>{menuTab='menu';audio.play('click');syncGameMenu();$('#menu-pane-main button:not([hidden])')?.focus({preventScroll:true})};
-$('#menu-tab-settings').onclick=()=>{menuTab='settings';audio.play('click');syncGameMenu();$('#lang')?.focus({preventScroll:true})};
-$('#menu-open-settings').onclick=()=>{menuTab='settings';audio.play('click');syncGameMenu();$('#lang')?.focus({preventScroll:true})};
+$('#menu-tab-settings').onclick=()=>{menuTab='settings';audio.play('click');syncGameMenu();$('#settings-theme-btn')?.focus({preventScroll:true})};
+$('#menu-open-settings').onclick=()=>{menuTab='settings';audio.play('click');syncGameMenu();$('#settings-theme-btn')?.focus({preventScroll:true})};
 $('#menu-back').onclick=()=>{menuTab='menu';audio.play('click');syncGameMenu();$('#menu-pane-main button:not([hidden])')?.focus({preventScroll:true})};
 $('#menu-close').onclick=()=>closeGameMenu();
 $('#menu-settings-close').onclick=()=>closeGameMenu();
@@ -476,22 +668,34 @@ window.addEventListener('resize',applyViewMode);
 window.visualViewport?.addEventListener?.('resize',applyViewMode);
 if(typeof ResizeObserver==='function')new ResizeObserver(applyViewMode).observe(document.documentElement);
 ['(max-width: 640px)','(max-width: 960px)'].forEach(q=>window.matchMedia?.(q)?.addEventListener?.('change',applyViewMode));
+
 window.addEventListener('keydown',e=>{
-  if(e.key!=='Escape')return;
   const openDlg=document.querySelector('dialog[open]');
-  const action=shouldToggleGameMenuOnEscape({activeDialogId:openDlg?.id||openDlg?.className||'',menuOpen:gameMenu.open});
-  if(action==='open'){e.preventDefault();openGameMenu('menu')}
-  else if(action==='close'){e.preventDefault();closeGameMenu()}
+  if(e.key==='Escape'){
+    const action=shouldToggleGameMenuOnEscape({activeDialogId:openDlg?.id||openDlg?.className||'',menuOpen:gameMenu.open});
+    if(action==='open'){e.preventDefault();openGameMenu('menu')}
+    else if(action==='close'){e.preventDefault();closeGameMenu()}
+    return;
+  }
+  const tag=document.activeElement?.tagName;
+  const inInput=tag==='INPUT'||tag==='TEXTAREA'||tag==='SELECT'||Boolean(document.activeElement?.isContentEditable);
+  if(shouldTogglePanelOnKey({key:e.key,inInput,hasOpenDialog:Boolean(openDlg),atHome,layout:document.documentElement.dataset.layout||'desktop'})){
+    e.preventDefault();
+    togglePanel();
+  }
 });
-$('#restart').addEventListener('click',()=>{if(!confirm(t('Start over at day 1 and reset your score and emergency fund?','Mula semula pada hari pertama dan tetapkan semula skor serta dana kecemasan?')))return;closeGameMenu({restoreFocus:false,silent:true});audio.stopVan(false);generation++;busy=false;s=fresh(1,0,0,s);audio.play('shopOpen');enter('goal')});
+
+$('#restart').addEventListener('click',()=>{if(!confirm(t('Start over at day 1 and reset your score and emergency fund?','Mula semula pada hari pertama dan tetapkan semula skor serta dana kecemasan?')))return;closeGameMenu({restoreFocus:false,silent:true});audio.stopVan(false);generation++;busy=false;dockTab='task';s=fresh(1,0,0,s);audio.play('shopOpen');enter('goal')});
 $('#audio-btn').onclick=()=>{audio.toggleMute();if(!audio.state().muted)audio.play('click');syncGameMenu()};
 $('#login')?.addEventListener('click',()=>audio.play('click'));
 $('#logout')?.addEventListener('click',()=>audio.play('click'));
 $('#help').onclick=()=>{closeGameMenu({restoreFocus:false,silent:true});guide.open(atHome?'goal':s.phase,false,!atHome)};$('#home-guide').onclick=()=>guide.open('goal',false,false);$('#home-lab').onclick=()=>guide.open('route',true,false);
-$('#to-menu').onclick=()=>{if(busy)return;closeGameMenu({restoreFocus:false,silent:true});atHome=true;audio.play('click');render();$('#home-title').focus()};$('#start-shift').onclick=()=>{atHome=false;started=true;audio.play('shopOpen');render(true)};
+$('#to-menu').onclick=()=>{if(busy)return;closeGameMenu({restoreFocus:false,silent:true});atHome=true;dockTab='task';audio.play('click');render();$('#home-title').focus()};$('#start-shift').onclick=()=>{atHome=false;started=true;dockTab='task';audio.play('shopOpen');render(true)};
+
 window.shopRouteShift=()=>({day:s.day,seed:s.seed,phase:s.phase,order:s.order,map:s.map,packed:s.packed,budgetChecked:s.budgetChecked,path:s.path});
 window.shopRouteViewMode=()=>({mode:viewMode,effective:resolveEffectiveLayout(viewMode,document.documentElement.clientWidth||window.innerWidth,document.documentElement.clientHeight||window.innerHeight),sceneCollapsed});
 window.shopRouteAudio=()=>audio.state();
 window.shopRouteMenu=()=>({open:gameMenu.open,tab:menuTab,fullscreen:Boolean(document.fullscreenElement)});
+window.shopRouteTheme=()=>({theme,panelCollapsed,dockTab});
 render();
-try{const {mountWorld}=await import('./world.js?v=4');world=await mountWorld($('#stage'),{onNode:node,onEdge:edge,onRouteEdge:routeEdge,onProgress:(i,n)=>{progress=[i,n];$('#scene-status').textContent=t(`Opening models ${i} / ${n}…`,`Memuatkan model ${i} / ${n}…`)}});window.shopRouteScene=()=>world.summary();render()}catch(e){failed=true;console.error('3D scene:',e)}finally{loading=false;render()}
+try{const {mountWorld}=await import('./world.js?v=8');world=await mountWorld($('#stage'),{onNode:node,onEdge:edge,onRouteEdge:routeEdge,onProgress:(i,n)=>{progress=[i,n];$('#scene-status').textContent=t(`Opening models ${i} / ${n}…`,`Memuatkan model ${i} / ${n}…`)}});world.setTheme(theme);window.shopRouteScene=()=>world.summary();render()}catch(e){failed=true;console.error('3D scene:',e)}finally{loading=false;render()}

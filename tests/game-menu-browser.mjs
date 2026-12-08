@@ -110,7 +110,7 @@ try {
     hasHomeSettings: !!document.querySelector('.menu-board #home-settings'),
     menuH: document.querySelector('header').getBoundingClientRect().height
   })`);
-  assert.deepEqual(headerInfo.navButtons, ['game-menu-btn'], 'Header must contain only the unified menu button');
+  assert.deepEqual(headerInfo.navButtons, ['theme-toggle', 'game-menu-btn'], 'Header must contain only the theme toggle and unified menu button');
   assert.equal(headerInfo.footerDisplay, 'none', 'Bottom footer bar must be hidden for full-screen viewport');
   assert.equal(headerInfo.hasHomeSettings, true, 'Main menu card must have #home-settings button');
   assert.ok(headerInfo.menuH <= 64, `HUD header should stay slim (<= 64px), got ${headerInfo.menuH}`);

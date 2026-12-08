@@ -43,6 +43,7 @@ try{
   const shot=async name=>{const r=await call('Page.captureScreenshot',{format:'png'});writeFileSync(join(out,name+'.png'),Buffer.from(r.data,'base64'))};
 
   await Promise.all(['Runtime.enable','Page.enable','Network.enable'].map(m=>call(m)));
+  await call('Emulation.setEmulatedMedia',{media:'',features:[{name:'prefers-color-scheme',value:'light'}]});
   await call('Emulation.setDeviceMetricsOverride',{width:1280,height:840,deviceScaleFactor:1,mobile:false});
   await call('Page.navigate',{url});
   await until(async()=>{if(errors.length)throw Error(errors.join('\n'));return await js('window.shopRouteScene?.().meshes > 0')},120000);
