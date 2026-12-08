@@ -4,16 +4,16 @@
     "meshes": 202200,
     "scene": "shop",
     "phase": "goal",
-    "skin": "lembah",
+    "skin": "pantai",
     "van": {
       "start": "A",
       "startPos": [
-        -5.2,
-        0.2
+        -5.1,
+        2.4
       ],
       "vanPos": [
-        -5.2,
-        0.2
+        -5.1,
+        2.4
       ],
       "activeRoads": 0
     }
@@ -21,20 +21,20 @@
   "desktop": "1280x840",
   "mobile": "390x844",
   "day1": {
-    "totalQty": 4,
-    "skin": "pantai",
-    "topology": "bridge",
-    "start": "A",
-    "end": "F",
-    "kmKey": "4-3-2-7-7-10-11-5-9"
-  },
-  "day2": {
-    "totalQty": 6,
-    "skin": "lembah",
+    "totalQty": 8,
+    "skin": "bandar",
     "topology": "zigzag",
     "start": "A",
     "end": "F",
-    "kmKey": "9-11-9-4-3-9-8-9-10"
+    "kmKey": "10-3-9-7-3-7-2-5-6"
+  },
+  "day2": {
+    "totalQty": 6,
+    "skin": "pekan",
+    "topology": "diamond",
+    "start": "A",
+    "end": "F",
+    "kmKey": "4-4-2-11-7-5-7-3-12"
   },
   "consoleErrors": [],
   "modelRequests": 21

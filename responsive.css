@@ -14,8 +14,9 @@ summary {
   touch-action: manipulation;
 }
 
-/* Header View Mode toggle button */
-.view-mode-btn {
+/* Header View Mode & Audio toggle buttons */
+.view-mode-btn,
+.audio-btn {
   min-height: 44px;
   min-width: 44px;
   border: 2px solid #21160c;
@@ -26,20 +27,95 @@ summary {
   white-space: nowrap;
 }
 
-.view-mode-btn[aria-pressed="true"] {
+.view-mode-btn[aria-pressed="true"],
+.audio-btn[aria-pressed="true"] {
   background: #174f43;
   color: #fffef5;
   border-color: #21160c;
 }
 
-.at-menu .view-mode-btn {
+.at-menu .view-mode-btn,
+.at-menu .audio-btn {
   min-width: auto;
   padding: 0.5rem 0.9rem;
 }
 
-.at-menu .view-mode-btn[aria-pressed="true"] {
+.at-menu .view-mode-btn[aria-pressed="true"],
+.at-menu .audio-btn[aria-pressed="true"] {
   background: #174f43;
   color: #fffef5;
+}
+
+/* Audio Settings Modal */
+.audio-dialog {
+  padding: 0;
+  width: min(500px, 94vw);
+  max-height: 90dvh;
+  overflow: auto;
+}
+
+.audio-dialog .book-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+.audio-note {
+  margin: 0 0 12px;
+}
+
+.audio-toggles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.audio-toggles button {
+  width: 100%;
+  min-height: 46px;
+}
+
+.audio-sliders {
+  display: grid;
+  gap: 12px;
+}
+
+.audio-row {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1.5px solid var(--line);
+  border-radius: 6px;
+  background: #f8f8ee;
+}
+
+.audio-row-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  font-weight: 700;
+  color: #174f43;
+}
+
+.audio-row-head strong {
+  font-family: Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.audio-row input[type="range"] {
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  accent-color: #174f43;
+  cursor: pointer;
+}
+
+.audio-credit {
+  margin: 14px 0 0;
+  color: #405348;
 }
 
 /* 3D Scene Collapse Toggle in Guided Shift */
@@ -302,9 +378,10 @@ html[data-layout="mobile"] body.at-menu .mast nav {
 }
 
 html[data-layout="mobile"] body.at-menu #lang,
-html[data-layout="mobile"] body.at-menu #view-mode {
+html[data-layout="mobile"] body.at-menu #view-mode,
+html[data-layout="mobile"] body.at-menu #audio-btn {
   min-width: 0;
-  padding: 0.4rem 0.7rem;
+  padding: 0.4rem 0.65rem;
   font-size: 0.85rem;
 }
 
@@ -490,7 +567,8 @@ html[data-layout="mobile"] footer {
 html[data-layout="mobile"] #fieldbook[open],
 html[data-layout="mobile"] .dispatch-desk[open],
 html[data-layout="mobile"] .adaptive-desk[open],
-html[data-layout="mobile"] .account-dialog[open] {
+html[data-layout="mobile"] .account-dialog[open],
+html[data-layout="mobile"] .audio-dialog[open] {
   max-height: 100dvh;
   overflow: hidden;
   display: flex;
@@ -501,7 +579,8 @@ html[data-layout="mobile"] .account-dialog[open] {
   #fieldbook[open],
   .dispatch-desk[open],
   .adaptive-desk[open],
-  .account-dialog[open] {
+  .account-dialog[open],
+  .audio-dialog[open] {
     inset: 0;
     width: 100vw;
     max-width: 100vw;
@@ -697,7 +776,8 @@ html[data-layout="mobile"] .entry-grid img {
 
   html[data-view-mode="tablet"] #fieldbook[open],
   html[data-view-mode="tablet"] .dispatch-desk[open],
-  html[data-view-mode="tablet"] .adaptive-desk[open] {
+  html[data-view-mode="tablet"] .adaptive-desk[open],
+  html[data-view-mode="tablet"] .audio-dialog[open] {
     width: min(820px, 96vw);
     max-height: 92dvh;
   }
@@ -722,7 +802,8 @@ html[data-layout="mobile"] .entry-grid img {
   html[data-view-mode="mobile"] #fieldbook[open],
   html[data-view-mode="mobile"] .dispatch-desk[open],
   html[data-view-mode="mobile"] .adaptive-desk[open],
-  html[data-view-mode="mobile"] .account-dialog[open] {
+  html[data-view-mode="mobile"] .account-dialog[open],
+  html[data-view-mode="mobile"] .audio-dialog[open] {
     inset: 0;
     width: min(440px, 96vw);
     max-width: min(440px, 96vw);

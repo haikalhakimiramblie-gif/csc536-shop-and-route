@@ -9,7 +9,8 @@ const arrowPath = path => path.join(' → ');
 const sameSet = (a,b) => a.length === b.length && b.every(id => a.includes(id));
 const pair = (r, traffic = true) => `${r.a}${traffic && r.oneWay ? ' → ' : ' – '}${r.b}`;
 
-export function adaptiveDesk(language) {
+export function adaptiveDesk(language, onSfx = null) {
+  const sfx = name => onSfx?.(name);
   const dialog = document.createElement('dialog');
   dialog.className = 'adaptive-desk';
   dialog.setAttribute('aria-labelledby','adaptive-title');
@@ -109,6 +110,7 @@ export function adaptiveDesk(language) {
       const trip = inspectTrip(scenario,path,buys);
       if (!trip.complete) {
         wrong('stock',false);
+        sfx('error');
         feedback = () => t('Deliver the exact order to the school before checking the calculations. Undo the last road if you reached the school too early.','Hantar pesanan tepat ke sekolah sebelum menyemak pengiraan. Undur satu jalan jika tiba terlalu awal.');
         render(false); return;
       }
@@ -117,6 +119,7 @@ export function adaptiveDesk(language) {
     }
     for (const [key,ok] of Object.entries(checks)) if (!ok) wrong(key);
     if (!Object.values(checks).every(Boolean)) {
+      sfx(locked() ? 'shiftFail' : 'error');
       const messages = {
         degree:() => t('Count the open roads that touch the named vertex. Follow the arrow when counting incoming and outgoing roads.','Kira jalan terbuka yang bertemu di bucu tersebut. Ikut anak panah untuk kiraan masuk dan keluar.'),
         subgraph:() => t('Check both ends of each selected road. Keep all open roads whose endpoints are both in the set.','Semak kedua-dua hujung setiap jalan. Kekalkan semua jalan terbuka dengan kedua-dua bucu dalam set.'),
@@ -145,6 +148,7 @@ export function adaptiveDesk(language) {
     if (stage===2) {selectedTree=[...chosen];selectedKm=treeWeight(scenario,chosen);}
     if (stage===3) report={trip:attemptReview,tree:minimumTree(scenario),selectedTree,selectedKm};
     stage++;
+    sfx(stage===4 ? 'shiftComplete' : stage===3 ? 'success' : 'cashRegister');
     if (stage<4) resetControls();
     else feedback = null;
     render(true);
@@ -155,37 +159,42 @@ export function adaptiveDesk(language) {
   dialog.addEventListener('click', event => {
     const action = event.target.closest('[data-ad]')?.dataset.ad;
     if (!action) return;
-    if (action==='close') return dialog.close();
+    if (action==='close') { sfx('modalClose'); return dialog.close(); }
     if (action==='lang') { document.querySelector('#lang')?.click(); return render(false); }
-    if (action==='new' && report) {profile=direct(profile,evidence);restartCase();return render(true);}
-    if (action==='retry' && locked()) {for(const k of stageKeys())errors[k]=0;resetControls();return render(true);}
+    if (action==='new' && report) {profile=direct(profile,evidence);restartCase();sfx('shopOpen');return render(true);}
+    if (action==='retry' && locked()) {for(const k of stageKeys())errors[k]=0;resetControls();sfx('shopOpen');return render(true);}
     if (locked() || stage>3) return;
     if (action==='check') return check();
     feedback=null;
     if (action.startsWith('edge-') && (stage===1 || stage===2)) {
       const id=Number(action.slice(5));
-      if (scenario.roads[id]?.closed) return;
-      chosen=chosen.includes(id)?chosen.filter(x=>x!==id):[...chosen,id];
+      if (scenario.roads[id]?.closed) { sfx('error'); return; }
+      const added=!chosen.includes(id);
+      chosen=added?[...chosen,id]:chosen.filter(x=>x!==id);
+      sfx(added?'edgeSelect':'edgeDeselect');
     } else if (action.startsWith('node-') && stage===3) {
       const id=action.slice(5),here=path.at(-1);
       if (here===scenario.end) return;
-      if (roadBetween(scenario,here,id)) path.push(id);
+      if (roadBetween(scenario,here,id)) { path.push(id); sfx('routeStep'); }
       else {
         const adjacent=scenario.roads.find(r=>r.a===here&&r.b===id||r.b===here&&r.a===id);
         wrong('direction',false);
+        sfx('error');
         feedback=()=>adjacent?.closed?t('That road is closed. Find an open route.','Jalan itu ditutup. Cari laluan terbuka.'):adjacent?t('That is the wrong direction on this one-way road.','Arah ini bertentangan dengan jalan sehala.'):t('No road joins those vertices. Use an adjoining road in E.','Tiada jalan antara bucu tersebut. Gunakan jalan bersebelahan dalam E.');
       }
     } else if (action==='undo' && path.length>1) {
       const removed=path.pop(); if (!path.includes(removed)) delete buys[removed];
+      sfx('undo');
     } else if (/^(plus|minus)-/.test(action) && stage===3) {
       const [op,id,f]=action.split('-'), item=scenario.shops[id]?.[f];
       if (id!==path.at(-1) || !item) return;
       const current=buys[id]?.[f]??0, qty=current+(op==='plus'?1:-1);
-      if (qty<0 || qty>item.stock || op==='plus' && inspectTrip(scenario,path,buys).collected[f]>=scenario.order[f]) return;
+      if (qty<0 || qty>item.stock || op==='plus' && inspectTrip(scenario,path,buys).collected[f]>=scenario.order[f]) { sfx('error'); return; }
       if (qty) (buys[id]??={})[f]=qty;
       else {delete buys[id][f];if (!Object.keys(buys[id]).length) delete buys[id];}
+      sfx(op==='plus'?'pack':'undo');
     }
     render(false);
   });
-  return event => {source=event?.currentTarget ?? document.activeElement;if (!scenario)restartCase();render(false);dialog.showModal();dialog.querySelector('h2').focus({preventScroll:true});};
+  return event => {source=event?.currentTarget ?? document.activeElement;if (!scenario)restartCase();sfx('modalOpen');render(false);dialog.showModal();dialog.querySelector('h2').focus({preventScroll:true});};
 }
