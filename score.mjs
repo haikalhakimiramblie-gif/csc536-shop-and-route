@@ -1,5 +1,18 @@
+export const PASS_MARKS=600;
+export const PASS_PERCENT=60;
 export const marks=(mistakes=0)=>Math.max(0,1000-200*mistakes);
-export const passed=score=>score>=600;
+export const passed=score=>score>=PASS_MARKS;
+export const markPercent=score=>Math.round((Math.max(0,Math.min(1000,Number(score)||0))/1000)*100);
+export const passedPercent=pct=>Number(pct)>=PASS_PERCENT;
+
+const shiftCheckKeys=['goal','route','tree','cash','save'];
+export function shiftMastery(pointsMap,checkKeys=shiftCheckKeys){
+  const keys=Array.isArray(checkKeys)?checkKeys:shiftCheckKeys.slice(0,Math.max(0,Number(checkKeys)||0));
+  const passedChecks=keys.filter(k=>Boolean(pointsMap?.[k])).length;
+  const totalChecks=keys.length;
+  const percent=totalChecks>0?Math.round((passedChecks/totalChecks)*100):0;
+  return {passedChecks,totalChecks,percent,passed:passedPercent(percent)};
+}
 
 const stageKeys=['goal','order','route','tree','cash','save'];
 export function earnedScore({phase,book,stageMarks,carriedScore=0}){
