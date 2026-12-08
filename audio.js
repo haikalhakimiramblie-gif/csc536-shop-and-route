@@ -150,10 +150,16 @@ export function createAudioController({
     if (effectiveSfxVolume(settings) <= 0) return;
     switch (name) {
       case 'shopOpen':
-        // Warm cozy shop-door bell chime (E6 -> C6 + soft overtone)
-        tone(1318.5, { type: 'sine', startOffset: 0, duration: 0.28, gain: 0.22 });
-        tone(1046.5, { type: 'sine', startOffset: 0.11, duration: 0.36, gain: 0.24 });
-        tone(2093, { type: 'triangle', startOffset: 0.11, duration: 0.2, gain: 0.06 });
+        // Hanging brass shop-door bell chime (wooden latch click + "ding-aling!")
+        tone(180, { type: 'triangle', startOffset: 0, duration: 0.035, gain: 0.08, freqEnd: 110 });
+        tone(1567.98, { type: 'sine', startOffset: 0.04, duration: 0.55, gain: 0.22 });
+        tone(2349.32, { type: 'sine', startOffset: 0.04, duration: 0.42, gain: 0.1 });
+        tone(3135.96, { type: 'triangle', startOffset: 0.04, duration: 0.3, gain: 0.06 });
+        tone(4186.01, { type: 'sine', startOffset: 0.04, duration: 0.22, gain: 0.04 });
+        tone(1318.51, { type: 'sine', startOffset: 0.22, duration: 0.85, gain: 0.24 });
+        tone(1975.53, { type: 'sine', startOffset: 0.22, duration: 0.58, gain: 0.1 });
+        tone(2637.02, { type: 'triangle', startOffset: 0.22, duration: 0.4, gain: 0.06 });
+        tone(1567.98, { type: 'sine', startOffset: 0.39, duration: 0.6, gain: 0.1 });
         break;
       case 'click':
         tone(520, { type: 'sine', duration: 0.06, gain: 0.12, freqEnd: 440 });

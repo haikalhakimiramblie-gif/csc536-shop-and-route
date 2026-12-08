@@ -44,3 +44,19 @@ export function panelToggleLabel(collapsed, lang = 'bm') {
 export function shouldTogglePanelOnKey({ key, inInput, hasOpenDialog, atHome, layout }) {
   return key === ']' && !inInput && !hasOpenDialog && !atHome && layout === 'desktop';
 }
+
+export function shiftBannerCopy({ day, skinName = '', lang = 'bm' }) {
+  const num = Number(day) || 1;
+  if (lang === 'en') {
+    return {
+      badge: '🔔 Shop open',
+      title: `Day ${num} · Shift ${num}`,
+      subtitle: skinName ? `Delivery route: ${skinName}` : 'Deliver fresh fruit and balance the till',
+    };
+  }
+  return {
+    badge: '🔔 Kedai dibuka',
+    title: `Hari ${num} · Syif ${num}`,
+    subtitle: skinName ? `Laluan penghantaran: ${skinName}` : 'Hantar buah segar dan imbang tunai kedai',
+  };
+}

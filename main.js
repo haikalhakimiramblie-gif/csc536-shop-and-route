@@ -5,9 +5,9 @@ import {adaptiveDesk} from './adaptive-ui.js?v=4';
 import {createFieldbook,LESSONS} from './fieldbook.js?v=8';
 import {SHIFT_FRUITS,MAP_SKINS,freshSeed,generateShift,mapStep,hasEdgeBetween,mapDistance,isValidSpanningTree,compareRoute,shiftLedger} from './shift-ai.mjs?v=4';
 import {normalizeViewMode,nextViewMode,resolveEffectiveLayout,viewModeLabel,sceneToggleLabel} from './view-mode.mjs?v=5';
-import {createAudioController} from './audio.js?v=6';
+import {createAudioController} from './audio.js?v=7';
 import {shouldToggleGameMenuOnEscape,gameMenuButtonLabel,fullscreenLabel} from './game-menu-state.mjs?v=6';
-import {THEME_STORAGE_KEY,normalizeTheme,nextTheme,themeButtonLabel,metaThemeColor,panelToggleLabel,shouldTogglePanelOnKey} from './theme-state.mjs?v=8';
+import {THEME_STORAGE_KEY,normalizeTheme,nextTheme,themeButtonLabel,metaThemeColor,panelToggleLabel,shouldTogglePanelOnKey,shiftBannerCopy} from './theme-state.mjs?v=9';
 
 const $=s=>document.querySelector(s), panel=$('#panel');
 let lang='bm';try{lang=localStorage.getItem('shop-route-lang')==='en'?'en':'bm'}catch{}
@@ -26,6 +26,7 @@ let atHome=true,started=false;
 let s=fresh(),world=null,loading=true,failed=false,progress=[0,7],busy=false,generation=0,feedback=null;
 
 function switchPlayer(saved){
+  hideShiftBanner?.();
   audio?.stopVan?.(false);
   generation++;busy=false;feedback=null;dockTab='task';
   if(saved&&saved.order&&saved.map?.version===4&&typeof saved.packed==='object')s=saved;
@@ -384,7 +385,7 @@ panel.addEventListener('click',event=>{
  const rn=event.target.closest('[data-route-node]');if(rn&&!busy){node(rn.dataset.routeNode);return}
  const re=event.target.closest('[data-route-edge]');if(re&&!busy){routeEdge(Number(re.dataset.routeEdge));return}
  const b=event.target.closest('[data-act]');if(!b||b.disabled||busy)return;const a=b.dataset.act,o=s.order,m=s.map;feedback=null;
- if(a==='repeat-shift'){audio.stopVan(false);generation++;busy=false;s={day:s.day,bank:s.bank,carriedScore:s.carriedScore,seed:s.seed,order:s.order,map:s.map,phase:'goal',packed:{},budgetChecked:false,path:[m.start],selected:[],points:{},miss:{},attempts:{},stageErrors:{},stageMarks:{},goal:false,book:0,done:false};audio.play('shopOpen');enter('goal');return}
+ if(a==='repeat-shift'){audio.stopVan(false);generation++;busy=false;s={day:s.day,bank:s.bank,carriedScore:s.carriedScore,seed:s.seed,order:s.order,map:s.map,phase:'goal',packed:{},budgetChecked:false,path:[m.start],selected:[],points:{},miss:{},attempts:{},stageErrors:{},stageMarks:{},goal:false,book:0,done:false};audio.play('shopOpen');enter('goal');showShiftBanner();return}
  if(a==='retry-stage'){const key=stageKey();s.stageErrors??={};s.stageMarks??={};s.stageErrors[key]=0;s.stageMarks[key]=1000;if(key==='route')s.path=[m.start];if(key==='tree')s.selected=[];if(key==='order'){s.packed={};s.budgetChecked=false}if(key==='cash'||key==='save'){s.book=0;s.stageErrors.cash=0;s.stageErrors.save=0;s.stageMarks.cash=1000;s.stageMarks.save=1000}audio.play('shopOpen');render(true);return}
  if(!passed(marks(s.stageErrors?.[stageKey()]||0))&&a!=='workshop')return;
  if(a==='mission'){openMission();return}
@@ -450,7 +451,7 @@ panel.addEventListener('click',event=>{
   }
  }
  else if(a==='next'&&s.phase==='result'){
-  const prev=s;generation++;s=fresh(s.day+1,s.bank+shiftLedger(o,mapDistance(m,s.path)).reserve,earnedScore(s),prev);audio.play('shopOpen');return enter('goal');
+  const prev=s;generation++;s=fresh(s.day+1,s.bank+shiftLedger(o,mapDistance(m,s.path)).reserve,earnedScore(s),prev);audio.play('shopOpen');enter('goal');showShiftBanner();return;
  }
  render();
 });
@@ -460,6 +461,47 @@ $('#adaptive-practice').onclick=openAdaptive;
 const openMission=dispatchDesk(()=>lang,n=>audio?.play?.(n));$('#chapter-mission').onclick=openMission;
 const guide=createFieldbook({language:()=>lang,getMap:()=>s.map,onSfx:n=>audio?.play?.(n)});
 const audio=createAudioController({language:()=>lang});
+
+let bannerTimer=null, dayPulseTimer=null;
+const shiftBanner=document.createElement('div');
+shiftBanner.id='shift-banner';
+shiftBanner.className='shift-banner';
+shiftBanner.setAttribute('role','status');
+shiftBanner.setAttribute('aria-live','polite');
+shiftBanner.hidden=true;
+document.body.append(shiftBanner);
+
+function hideShiftBanner(){
+  clearTimeout(bannerTimer);
+  clearTimeout(dayPulseTimer);
+  bannerTimer=null;
+  dayPulseTimer=null;
+  shiftBanner.hidden=true;
+  shiftBanner.innerHTML='';
+  $('#day')?.classList.remove('day-pop');
+}
+
+function showShiftBanner(){
+  clearTimeout(bannerTimer);
+  clearTimeout(dayPulseTimer);
+  const copy=shiftBannerCopy({day:s.day,skinName:skinLabel(s.map.skin),lang});
+  shiftBanner.innerHTML=`<div class="shift-banner-card">
+    <span class="shift-banner-badge"><span class="shift-banner-bell" aria-hidden="true">🔔</span> ${copy.badge.replace(/^🔔\s*/,'')}</span>
+    <strong class="shift-banner-title">${copy.title}</strong>
+    <span class="shift-banner-sub">${copy.subtitle}</span>
+  </div>`;
+  shiftBanner.hidden=false;
+  const card=shiftBanner.querySelector('.shift-banner-card');
+  if(card){void card.offsetWidth;card.classList.add('is-animating')}
+  const dayEl=$('#day');
+  if(dayEl){
+    dayEl.classList.remove('day-pop');
+    void dayEl.offsetWidth;
+    dayEl.classList.add('day-pop');
+  }
+  dayPulseTimer=setTimeout(()=>$('#day')?.classList.remove('day-pop'),950);
+  bannerTimer=setTimeout(hideShiftBanner,2600);
+}
 
 // Unified Escape / Pause / Settings Game Menu (appended after #fieldbook to keep dialog order clean)
 let menuTab='menu', menuSourceEl=null, restoreMenuFocus=true;
@@ -685,17 +727,18 @@ window.addEventListener('keydown',e=>{
   }
 });
 
-$('#restart').addEventListener('click',()=>{if(!confirm(t('Start over at day 1 and reset your score and emergency fund?','Mula semula pada hari pertama dan tetapkan semula skor serta dana kecemasan?')))return;closeGameMenu({restoreFocus:false,silent:true});audio.stopVan(false);generation++;busy=false;dockTab='task';s=fresh(1,0,0,s);audio.play('shopOpen');enter('goal')});
+$('#restart').addEventListener('click',()=>{if(!confirm(t('Start over at day 1 and reset your score and emergency fund?','Mula semula pada hari pertama dan tetapkan semula skor serta dana kecemasan?')))return;closeGameMenu({restoreFocus:false,silent:true});audio.stopVan(false);generation++;busy=false;dockTab='task';s=fresh(1,0,0,s);audio.play('shopOpen');enter('goal');showShiftBanner()});
 $('#audio-btn').onclick=()=>{audio.toggleMute();if(!audio.state().muted)audio.play('click');syncGameMenu()};
 $('#login')?.addEventListener('click',()=>audio.play('click'));
 $('#logout')?.addEventListener('click',()=>audio.play('click'));
 $('#help').onclick=()=>{closeGameMenu({restoreFocus:false,silent:true});guide.open(atHome?'goal':s.phase,false,!atHome)};$('#home-guide').onclick=()=>guide.open('goal',false,false);$('#home-lab').onclick=()=>guide.open('route',true,false);
-$('#to-menu').onclick=()=>{if(busy)return;closeGameMenu({restoreFocus:false,silent:true});atHome=true;dockTab='task';audio.play('click');render();$('#home-title').focus()};$('#start-shift').onclick=()=>{atHome=false;started=true;dockTab='task';audio.play('shopOpen');render(true)};
+$('#to-menu').onclick=()=>{if(busy)return;hideShiftBanner();closeGameMenu({restoreFocus:false,silent:true});atHome=true;dockTab='task';audio.play('click');render();$('#home-title').focus()};$('#start-shift').onclick=()=>{atHome=false;started=true;dockTab='task';audio.play('shopOpen');render(true);if(s.phase==='goal')showShiftBanner()};
 
 window.shopRouteShift=()=>({day:s.day,seed:s.seed,phase:s.phase,order:s.order,map:s.map,packed:s.packed,budgetChecked:s.budgetChecked,path:s.path});
 window.shopRouteViewMode=()=>({mode:viewMode,effective:resolveEffectiveLayout(viewMode,document.documentElement.clientWidth||window.innerWidth,document.documentElement.clientHeight||window.innerHeight),sceneCollapsed});
 window.shopRouteAudio=()=>audio.state();
 window.shopRouteMenu=()=>({open:gameMenu.open,tab:menuTab,fullscreen:Boolean(document.fullscreenElement)});
 window.shopRouteTheme=()=>({theme,panelCollapsed,dockTab});
+window.shopRouteBanner=()=>({visible:!shiftBanner.hidden,text:shiftBanner.textContent.replace(/\s+/g,' ').trim()});
 render();
 try{const {mountWorld}=await import('./world.js?v=8');world=await mountWorld($('#stage'),{onNode:node,onEdge:edge,onRouteEdge:routeEdge,onProgress:(i,n)=>{progress=[i,n];$('#scene-status').textContent=t(`Opening models ${i} / ${n}…`,`Memuatkan model ${i} / ${n}…`)}});world.setTheme(theme);window.shopRouteScene=()=>world.summary();render()}catch(e){failed=true;console.error('3D scene:',e)}finally{loading=false;render()}

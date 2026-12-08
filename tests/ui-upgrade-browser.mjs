@@ -6,6 +6,7 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {fileURLToPath} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
+import {findSpanningTree} from '../shift-ai.mjs';
 
 const externalUrl = process.env.SHOP_ROUTE_URL;
 const dir = fileURLToPath(new URL('../', import.meta.url));
@@ -225,6 +226,32 @@ try {
   assert.ok(mobileDark.overflow <= 0, `Mobile Dark Mode horizontal overflow: ${mobileDark.overflow}`);
   assert.deepEqual(mobileDark.badTargets, [], `Mobile buttons < 44px: ${JSON.stringify(mobileDark.badTargets)}`);
   await shot('08-mobile-390-dark');
+
+  // 9. Complete Day 1 -> click Next Shift -> verify shopOpen bell SFX & Day 2 animated banner
+  await call('Emulation.setDeviceMetricsOverride', {width: 1280, height: 840, deviceScaleFactor: 1, mobile: false});
+  await until(() => js(`window.innerWidth === 1280 && document.documentElement.dataset.layout === 'desktop'`), 'back to desktop layout', 8000);
+  if (await js(`window.shopRouteShift().path.length > 1`)) await clickAct('undo');
+  for (const n of day1.map.optimal.path.slice(1)) await clickAct('node-' + n);
+  await clickAct('drive');
+  await until(() => js(`document.querySelector('#panel')?.dataset.phase === 'tree'`), 'tree phase after drive', 90000);
+  for (const edgeIdx of findSpanningTree(day1.map)) await clickAct('edge-' + edgeIdx);
+  await clickAct('tree');
+  await clickAct('book-correct');
+  await clickAct('book-correct');
+  assert.equal(await js(`document.querySelector('#panel')?.dataset.phase`), 'result');
+  await clickAct('next');
+  await delay(350);
+  const day2Banner = await js(`({
+    day: window.shopRouteShift().day,
+    sfx: window.shopRouteAudio().lastSfx,
+    banner: window.shopRouteBanner()
+  })`);
+  assert.equal(day2Banner.day, 2);
+  assert.equal(day2Banner.sfx, 'shopOpen');
+  assert.equal(day2Banner.banner.visible, true);
+  assert.match(day2Banner.banner.text, /Hari 2.*Syif 2/);
+  await shot('09-day2-shift-banner');
+  await until(() => js(`!window.shopRouteBanner().visible`), 'Day 2 banner auto-dismiss', 5000);
 
   assert.deepEqual(errors, []);
   console.log('UI upgrade verification passed across Light/Dark themes, collapsible right drawer, pill stepper, right-dock tabs, and 390px mobile.');

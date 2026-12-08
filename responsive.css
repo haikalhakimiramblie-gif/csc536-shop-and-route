@@ -1335,3 +1335,118 @@ html[data-layout="mobile"] .settings-item {
 html[data-layout="mobile"] .settings-item button {
   width: 100%;
 }
+
+/* ============================================================
+   ANIMATED DAY / SHIFT OPENING BANNER & STEPPER PULSE
+   ============================================================ */
+.shift-banner {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  pointer-events: none;
+  z-index: 40;
+}
+
+.shift-banner-card {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  min-width: min(340px, 90vw);
+  max-width: min(440px, 92vw);
+  padding: 22px 30px;
+  text-align: center;
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  border: 2.5px solid var(--border-strong);
+  border-top: 6px solid var(--accent-primary);
+  border-radius: 18px;
+  box-shadow: 0 22px 48px var(--shadow-hard);
+}
+
+.shift-banner-card.is-animating {
+  animation: shift-banner-in 2.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.shift-banner-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--accent-teal-soft);
+  color: var(--accent-teal);
+  font-size: 0.88rem;
+  font-weight: 750;
+}
+
+.shift-banner-bell {
+  display: inline-block;
+  transform-origin: 50% 10%;
+  animation: bell-swing 0.65s ease-in-out 2;
+}
+
+.shift-banner-title {
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  font-size: clamp(1.65rem, 3.2vw, 2.3rem);
+  font-weight: 900;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  color: var(--ink-primary);
+}
+
+.shift-banner-sub {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+
+#day.day-pop {
+  color: var(--accent-primary);
+  animation: day-pop 0.85s ease-out;
+}
+
+@keyframes shift-banner-in {
+  0% {
+    opacity: 0;
+    transform: translateY(-18px) scale(0.94);
+  }
+  12% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  80% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.97);
+  }
+}
+
+@keyframes bell-swing {
+  0%, 100% { transform: rotate(0deg); }
+  20% { transform: rotate(18deg); }
+  45% { transform: rotate(-16deg); }
+  70% { transform: rotate(10deg); }
+}
+
+@keyframes day-pop {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.16); }
+  100% { transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shift-banner-card.is-animating {
+    animation: none;
+  }
+  .shift-banner-bell {
+    animation: none;
+  }
+  #day.day-pop {
+    animation: none;
+  }
+}

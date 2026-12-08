@@ -9,6 +9,7 @@ import {
   metaThemeColor,
   panelToggleLabel,
   shouldTogglePanelOnKey,
+  shiftBannerCopy,
 } from '../theme-state.mjs';
 
 test('THEME_STORAGE_KEY and THEMES expose light and dark constants', () => {
@@ -68,4 +69,16 @@ test('shouldTogglePanelOnKey triggers only for ] on active desktop gameplay with
   assert.equal(shouldTogglePanelOnKey({ key: ']', inInput: false, hasOpenDialog: false, atHome: false, layout: 'mobile' }), false);
   assert.equal(shouldTogglePanelOnKey({ key: ']', inInput: false, hasOpenDialog: false, atHome: false, layout: 'tablet' }), false);
   assert.equal(shouldTogglePanelOnKey({ key: 'Escape', inInput: false, hasOpenDialog: false, atHome: false, layout: 'desktop' }), false);
+});
+
+test('shiftBannerCopy builds bilingual BM/EN Day & Shift headline with bell badge and skin', () => {
+  const bm = shiftBannerCopy({ day: 2, skinName: 'Bandar Moden', lang: 'bm' });
+  const en = shiftBannerCopy({ day: 2, skinName: 'Modern City', lang: 'en' });
+  assert.equal(bm.badge, '🔔 Kedai dibuka');
+  assert.equal(bm.title, 'Hari 2 · Syif 2');
+  assert.match(bm.subtitle, /Bandar Moden/);
+  assert.equal(en.badge, '🔔 Shop open');
+  assert.equal(en.title, 'Day 2 · Shift 2');
+  assert.match(en.subtitle, /Modern City/);
+  assert.equal(/warung/i.test(bm.badge + bm.title + bm.subtitle), false);
 });
