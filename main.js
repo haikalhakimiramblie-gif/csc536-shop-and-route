@@ -6,6 +6,7 @@ import {createFieldbook} from './fieldbook.js?v=4';
 import {SHIFT_FRUITS,MAP_SKINS,freshSeed,generateShift,mapStep,hasEdgeBetween,mapDistance,isValidSpanningTree,compareRoute,shiftLedger} from './shift-ai.mjs?v=4';
 import {normalizeViewMode,nextViewMode,resolveEffectiveLayout,viewModeLabel,sceneToggleLabel} from './view-mode.mjs?v=5';
 import {createAudioController} from './audio.js?v=5';
+import {shouldToggleGameMenuOnEscape,gameMenuButtonLabel,fullscreenLabel} from './game-menu-state.mjs?v=6';
 const $=s=>document.querySelector(s), panel=$('#panel');
 let lang='bm';try{lang=localStorage.getItem('shop-route-lang')==='en'?'en':'bm'}catch{}
 let viewMode='auto';try{viewMode=normalizeViewMode(localStorage.getItem('shop-route-view-mode'))}catch{}
@@ -93,7 +94,7 @@ function render(focus=false){
  const mount=atHome?$('#home-scene'):document.querySelector('#game figure');if($('#stage').parentElement!==mount)mount.prepend($('#stage'));
  const previousAction=panel.contains(document.activeElement)?document.activeElement.dataset.act:null;
  document.documentElement.lang=lang==='en'?'en':'ms';document.querySelectorAll('[data-en][data-bm]').forEach(el=>el.textContent=el.dataset[lang]);$('#lang').setAttribute('aria-label',t('Tukar kepada Bahasa Melayu','Switch to English'));
- $('#practice-tools').hidden=!atHome;$('#help').hidden=atHome;document.body.classList.toggle('at-menu',atHome);$('#lang').textContent=t('Bahasa Melayu','English');$('#home').hidden=!atHome;$('#game').hidden=atHome;$('#to-menu').hidden=atHome;$('#to-menu').disabled=busy;$('#restart').hidden=atHome;$('#start-shift').textContent=started?t('Resume shift','Sambung syif'):profiles.signedIn()?t('Enter shop','Masuk kedai'):t('Play as guest','Main sebagai tetamu'); profiles.paint();paintPlayer();if(!busy)profiles.save(s,started);applyViewMode();audio?.paintButton?.();
+ $('#practice-tools').hidden=!atHome;document.body.classList.toggle('at-menu',atHome);$('#lang').textContent=t('Bahasa Melayu','English');$('#home').hidden=!atHome;$('#game').hidden=atHome;$('#to-menu').hidden=atHome;$('#to-menu').disabled=busy;$('#restart').hidden=atHome;$('#start-shift').textContent=started?t('Resume shift','Sambung syif'):profiles.signedIn()?t('Enter shop','Masuk kedai'):t('Play as guest','Main sebagai tetamu'); profiles.paint();paintPlayer();if(!busy)profiles.save(s,started);applyViewMode();audio?.paintButton?.();syncGameMenu?.();
  const phaseNames=[t('Budget','Bajet'),t('Pack','Bungkus'),t('Route','Laluan'),t('Network','Rangkaian'),t('Ledger','Lejar'),t('Review','Semakan')];$('#day').textContent=t(`Day ${s.day}`,`Hari ${s.day}`);$('#steps').innerHTML=phaseNames.map((n,i)=>`<li ${phases[i]===s.phase?'aria-current="step" class="active"':''}>${n}</li>`).join('');const stepList=$('#steps'),activeStep=stepList?.querySelector('.active');if(stepList&&activeStep)stepList.scrollLeft=Math.max(0,activeStep.offsetLeft-(stepList.clientWidth-activeStep.clientWidth)/2);
  const m=s.map, o=s.order, mapView=!atHome&&['route','tree'].includes(s.phase);
  $('#scene-title').textContent=mapView?`${t('Delivery map','Peta penghantaran')} · ${skinLabel(m.skin)}`:t('The grocery counter','Kaunter kedai runcit');
@@ -272,26 +273,225 @@ panel.addEventListener('click',event=>{
  render();
 });
 
-$('#lang').addEventListener('click',()=>{lang=lang==='en'?'bm':'en';try{localStorage.setItem('shop-route-lang',lang)}catch{}audio.play('click');render()});
-$('#view-mode').addEventListener('click',()=>{viewMode=nextViewMode(viewMode);try{localStorage.setItem('shop-route-view-mode',viewMode)}catch{}audio.play('click');applyViewMode()});
-$('#toggle-scene').addEventListener('click',()=>{sceneCollapsed=!sceneCollapsed;audio.play('click');applyViewMode()});
-window.addEventListener('resize',applyViewMode);
-window.visualViewport?.addEventListener?.('resize',applyViewMode);
-if(typeof ResizeObserver==='function')new ResizeObserver(applyViewMode).observe(document.documentElement);
-['(max-width: 640px)','(max-width: 960px)'].forEach(q=>window.matchMedia?.(q)?.addEventListener?.('change',applyViewMode));
-$('#restart').addEventListener('click',()=>{if(!confirm(t('Start over at day 1 and reset your score and emergency fund?','Mula semula pada hari pertama dan tetapkan semula skor serta dana kecemasan?')))return;audio.stopVan(false);generation++;busy=false;s=fresh(1,0,0,s);audio.play('shopOpen');enter('goal')});
 const openAdaptive=adaptiveDesk(()=>lang,n=>audio?.play?.(n));
 $('#adaptive-practice').onclick=openAdaptive;
 const openMission=dispatchDesk(()=>lang,n=>audio?.play?.(n));$('#chapter-mission').onclick=openMission;
 const guide=createFieldbook({language:()=>lang,getMap:()=>s.map,onSfx:n=>audio?.play?.(n)});
 const audio=createAudioController({language:()=>lang});
-$('#audio-btn').onclick=e=>audio.openSettings(e);
+
+// Unified Escape / Pause / Settings Game Menu (appended after #fieldbook to keep dialog order clean)
+let menuTab='menu', menuSourceEl=null, restoreMenuFocus=true;
+const gameMenu=document.createElement('dialog');
+gameMenu.id='game-menu';
+gameMenu.className='game-menu-dialog';
+gameMenu.setAttribute('aria-labelledby','game-menu-title');
+gameMenu.innerHTML=`
+  <div class="book-head">
+    <strong id="game-menu-title">Menu permainan</strong>
+    <div class="book-tools">
+      <button type="button" id="menu-tab-main" aria-pressed="true">Menu</button>
+      <button type="button" id="menu-tab-settings" aria-pressed="false">Tetapan</button>
+      <button type="button" id="menu-close">Tutup</button>
+    </div>
+  </div>
+  <div class="book-body game-menu-body">
+    <div id="menu-pane-main" class="game-menu-pane">
+      <div id="menu-player-card" class="menu-player-card" hidden>
+        <strong id="menu-player-name"></strong>
+        <span id="menu-player-score"></span>
+      </div>
+      <div class="game-menu-stack">
+        <button type="button" id="menu-resume" class="primary" hidden></button>
+        <button type="button" id="menu-open-settings"></button>
+        <button type="button" id="fullscreen-btn"></button>
+        <button type="button" id="help" data-en="How to play" data-bm="Cara bermain">Cara bermain</button>
+        <button type="button" id="restart" hidden data-en="Restart shift" data-bm="Mula semula syif">Mula semula syif</button>
+        <button type="button" id="to-menu" hidden data-bm="Menu utama" data-en="Main menu">Menu utama</button>
+        <button type="button" id="menu-login" hidden></button>
+        <button type="button" id="menu-logout" hidden></button>
+      </div>
+      <p class="menu-credit"><small>CSC536 · <span data-en="Form 4 Mathematics · Chapters 5 &amp; 10" data-bm="Matematik Tingkatan 4 · Bab 5 &amp; 10">Matematik Tingkatan 4 · Bab 5 &amp; 10</span></small></p>
+    </div>
+    <div id="menu-pane-settings" class="game-menu-pane" hidden>
+      <section class="settings-section">
+        <h3 id="settings-display-head"></h3>
+        <div class="settings-row-grid">
+          <div class="settings-item">
+            <span id="settings-lang-label"></span>
+            <button id="lang" type="button">EN</button>
+          </div>
+          <div class="settings-item">
+            <span id="settings-view-label"></span>
+            <button id="view-mode" type="button" class="view-mode-btn"></button>
+          </div>
+          <div class="settings-item">
+            <span id="settings-screen-label"></span>
+            <button id="settings-fullscreen-btn" type="button"></button>
+          </div>
+          <div class="settings-item" id="settings-3d-row">
+            <span id="settings-3d-label"></span>
+            <button id="settings-3d-btn" type="button"></button>
+          </div>
+        </div>
+      </section>
+      <section class="settings-section">
+        <div class="settings-audio-head">
+          <h3 id="settings-audio-head"></h3>
+          <button id="audio-btn" type="button" class="audio-btn"></button>
+        </div>
+        <div id="game-menu-audio"></div>
+      </section>
+      <div class="actions game-menu-foot-actions">
+        <button type="button" id="menu-back"></button>
+        <button type="button" id="menu-settings-close" class="primary"></button>
+      </div>
+    </div>
+  </div>`;
+document.body.append(gameMenu);
+
+function syncGameMenu(){
+  const hudBtn=$('#game-menu-btn');
+  if(hudBtn){
+    const lbl=gameMenuButtonLabel(lang);
+    hudBtn.textContent=lbl.text;
+    hudBtn.setAttribute('aria-label',lbl.ariaLabel);
+    hudBtn.setAttribute('aria-expanded',String(gameMenu.open));
+  }
+  const inSettings=menuTab==='settings';
+  const titleEl=$('#game-menu-title');
+  if(titleEl)titleEl.textContent=inSettings?t('Settings','Tetapan'):t('Game menu','Menu permainan');
+  $('#menu-tab-main').textContent=t('Menu','Menu');
+  $('#menu-tab-main').setAttribute('aria-pressed',String(!inSettings));
+  $('#menu-tab-settings').textContent=t('Settings','Tetapan');
+  $('#menu-tab-settings').setAttribute('aria-pressed',String(inSettings));
+  $('#menu-close').textContent=t('Close','Tutup');
+  $('#menu-close').setAttribute('aria-label',t('Close game menu (Esc)','Tutup menu permainan (Esc)'));
+  $('#menu-pane-main').hidden=inSettings;
+  $('#menu-pane-settings').hidden=!inSettings;
+
+  const signed=profiles.signedIn();
+  const card=$('#menu-player-card');
+  if(card){
+    card.hidden=!signed;
+    if(signed){
+      $('#menu-player-name').textContent=profiles.name();
+      $('#menu-player-score').textContent=t(`Score: ${earnedScore(s).toLocaleString('en-MY')}`,`Skor: ${earnedScore(s).toLocaleString('ms-MY')}`);
+    }
+  }
+  $('#menu-resume').hidden=atHome;
+  $('#menu-resume').textContent=t('Resume game','Sambung permainan');
+  $('#menu-open-settings').textContent=t('Settings (Audio, Language, Display)','Tetapan (Bunyi, Bahasa, Paparan)');
+  const fsSupported=Boolean(document.documentElement.requestFullscreen);
+  const fsText=fullscreenLabel(Boolean(document.fullscreenElement),lang);
+  ['#fullscreen-btn','#settings-fullscreen-btn'].forEach(sel=>{
+    const el=$(sel);if(!el)return;
+    el.hidden=!fsSupported;
+    el.textContent=fsText;
+  });
+  $('#menu-login').hidden=signed;
+  $('#menu-login').textContent=t('Login / Register','Log masuk / Daftar');
+  $('#menu-logout').hidden=!signed;
+  $('#menu-logout').textContent=t('Log out','Log keluar');
+
+  $('#settings-display-head').textContent=t('Language & Display','Bahasa & Paparan');
+  $('#settings-lang-label').textContent=t('Language','Bahasa');
+  $('#settings-view-label').textContent=t('Screen layout','Mod paparan');
+  $('#settings-screen-label').textContent=t('Window','Skrin');
+  $('#settings-3d-label').textContent=t('3D Scene','Paparan 3D');
+  const s3dRow=$('#settings-3d-row');
+  if(s3dRow)s3dRow.hidden=atHome;
+  const s3dBtn=$('#settings-3d-btn');
+  if(s3dBtn){
+    const lbl=sceneToggleLabel(sceneCollapsed,lang);
+    s3dBtn.textContent=lbl.text;
+    s3dBtn.setAttribute('aria-label',lbl.ariaLabel);
+    s3dBtn.setAttribute('aria-pressed',String(sceneCollapsed));
+  }
+  $('#settings-audio-head').textContent=t('Audio & Volume','Bunyi & Kelantangan');
+  $('#menu-back').textContent=t('Back to menu','Kembali ke menu');
+  $('#menu-settings-close').textContent=t('Done','Selesai');
+  $('#lang').textContent=t('Bahasa Melayu','English');
+  $('#lang').setAttribute('aria-label',t('Tukar kepada Bahasa Melayu','Switch to English'));
+  document.querySelectorAll('#game-menu [data-en][data-bm]').forEach(el=>el.textContent=el.dataset[lang]);
+  audio.paintButton();
+  audio.mountControls($('#game-menu-audio'));
+  applyViewMode();
+}
+
+function openGameMenu(tab='menu',triggerEl=null){
+  menuSourceEl=triggerEl??$('#game-menu-btn')??document.activeElement;
+  menuTab=tab==='settings'?'settings':'menu';
+  restoreMenuFocus=true;
+  audio.unlock();
+  audio.play('modalOpen');
+  syncGameMenu();
+  if(!gameMenu.open)gameMenu.showModal();
+  const focusSel=menuTab==='settings'?'#lang':atHome?'#menu-open-settings':'#menu-resume';
+  gameMenu.querySelector(focusSel)?.focus({preventScroll:true});
+}
+
+function closeGameMenu({restoreFocus=true,silent=false}={}){
+  if(!gameMenu.open)return;
+  restoreMenuFocus=restoreFocus;
+  if(!silent)audio.play('modalClose');
+  gameMenu.close();
+}
+
+async function toggleFullscreen(){
+  audio.play('click');
+  try{
+    if(document.fullscreenElement)await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen?.();
+  }catch{}
+  syncGameMenu();
+}
+
+gameMenu.addEventListener('close',()=>{
+  const hudBtn=$('#game-menu-btn');
+  if(hudBtn)hudBtn.setAttribute('aria-expanded','false');
+  if(restoreMenuFocus)menuSourceEl?.focus?.();
+  restoreMenuFocus=true;
+});
+document.addEventListener('fullscreenchange',()=>syncGameMenu());
+
+$('#game-menu-btn').onclick=e=>openGameMenu('menu',e.currentTarget);
+$('#home-settings').onclick=e=>openGameMenu('settings',e.currentTarget);
+$('#menu-tab-main').onclick=()=>{menuTab='menu';audio.play('click');syncGameMenu();$('#menu-pane-main button:not([hidden])')?.focus({preventScroll:true})};
+$('#menu-tab-settings').onclick=()=>{menuTab='settings';audio.play('click');syncGameMenu();$('#lang')?.focus({preventScroll:true})};
+$('#menu-open-settings').onclick=()=>{menuTab='settings';audio.play('click');syncGameMenu();$('#lang')?.focus({preventScroll:true})};
+$('#menu-back').onclick=()=>{menuTab='menu';audio.play('click');syncGameMenu();$('#menu-pane-main button:not([hidden])')?.focus({preventScroll:true})};
+$('#menu-close').onclick=()=>closeGameMenu();
+$('#menu-settings-close').onclick=()=>closeGameMenu();
+$('#menu-resume').onclick=()=>closeGameMenu();
+$('#fullscreen-btn').onclick=toggleFullscreen;
+$('#settings-fullscreen-btn').onclick=toggleFullscreen;
+$('#settings-3d-btn').onclick=()=>{sceneCollapsed=!sceneCollapsed;audio.play('click');applyViewMode();syncGameMenu()};
+$('#menu-login').onclick=()=>{closeGameMenu({restoreFocus:false,silent:true});$('#login')?.click()};
+$('#menu-logout').onclick=()=>{closeGameMenu({restoreFocus:false,silent:true});$('#logout')?.click()};
+
+$('#lang').addEventListener('click',()=>{lang=lang==='en'?'bm':'en';try{localStorage.setItem('shop-route-lang',lang)}catch{}audio.play('click');render()});
+$('#view-mode').addEventListener('click',()=>{viewMode=nextViewMode(viewMode);try{localStorage.setItem('shop-route-view-mode',viewMode)}catch{}audio.play('click');applyViewMode();syncGameMenu()});
+$('#toggle-scene').addEventListener('click',()=>{sceneCollapsed=!sceneCollapsed;audio.play('click');applyViewMode();syncGameMenu()});
+window.addEventListener('resize',applyViewMode);
+window.visualViewport?.addEventListener?.('resize',applyViewMode);
+if(typeof ResizeObserver==='function')new ResizeObserver(applyViewMode).observe(document.documentElement);
+['(max-width: 640px)','(max-width: 960px)'].forEach(q=>window.matchMedia?.(q)?.addEventListener?.('change',applyViewMode));
+window.addEventListener('keydown',e=>{
+  if(e.key!=='Escape')return;
+  const openDlg=document.querySelector('dialog[open]');
+  const action=shouldToggleGameMenuOnEscape({activeDialogId:openDlg?.id||openDlg?.className||'',menuOpen:gameMenu.open});
+  if(action==='open'){e.preventDefault();openGameMenu('menu')}
+  else if(action==='close'){e.preventDefault();closeGameMenu()}
+});
+$('#restart').addEventListener('click',()=>{if(!confirm(t('Start over at day 1 and reset your score and emergency fund?','Mula semula pada hari pertama dan tetapkan semula skor serta dana kecemasan?')))return;closeGameMenu({restoreFocus:false,silent:true});audio.stopVan(false);generation++;busy=false;s=fresh(1,0,0,s);audio.play('shopOpen');enter('goal')});
+$('#audio-btn').onclick=()=>{audio.toggleMute();if(!audio.state().muted)audio.play('click');syncGameMenu()};
 $('#login')?.addEventListener('click',()=>audio.play('click'));
 $('#logout')?.addEventListener('click',()=>audio.play('click'));
-$('#help').onclick=()=>guide.open(atHome?'goal':s.phase,false,!atHome);$('#home-guide').onclick=()=>guide.open('goal',false,false);$('#home-lab').onclick=()=>guide.open('route',true,false);
-$('#to-menu').onclick=()=>{if(busy)return;atHome=true;audio.play('click');render();$('#home-title').focus()};$('#start-shift').onclick=()=>{atHome=false;started=true;audio.play('shopOpen');render(true)};
+$('#help').onclick=()=>{closeGameMenu({restoreFocus:false,silent:true});guide.open(atHome?'goal':s.phase,false,!atHome)};$('#home-guide').onclick=()=>guide.open('goal',false,false);$('#home-lab').onclick=()=>guide.open('route',true,false);
+$('#to-menu').onclick=()=>{if(busy)return;closeGameMenu({restoreFocus:false,silent:true});atHome=true;audio.play('click');render();$('#home-title').focus()};$('#start-shift').onclick=()=>{atHome=false;started=true;audio.play('shopOpen');render(true)};
 window.shopRouteShift=()=>({day:s.day,seed:s.seed,phase:s.phase,order:s.order,map:s.map,packed:s.packed,budgetChecked:s.budgetChecked,path:s.path});
 window.shopRouteViewMode=()=>({mode:viewMode,effective:resolveEffectiveLayout(viewMode,document.documentElement.clientWidth||window.innerWidth,document.documentElement.clientHeight||window.innerHeight),sceneCollapsed});
 window.shopRouteAudio=()=>audio.state();
+window.shopRouteMenu=()=>({open:gameMenu.open,tab:menuTab,fullscreen:Boolean(document.fullscreenElement)});
 render();
 try{const {mountWorld}=await import('./world.js?v=4');world=await mountWorld($('#stage'),{onNode:node,onEdge:edge,onRouteEdge:routeEdge,onProgress:(i,n)=>{progress=[i,n];$('#scene-status').textContent=t(`Opening models ${i} / ${n}…`,`Memuatkan model ${i} / ${n}…`)}});window.shopRouteScene=()=>world.summary();render()}catch(e){failed=true;console.error('3D scene:',e)}finally{loading=false;render()}

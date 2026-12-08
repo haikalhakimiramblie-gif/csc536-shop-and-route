@@ -568,7 +568,8 @@ html[data-layout="mobile"] #fieldbook[open],
 html[data-layout="mobile"] .dispatch-desk[open],
 html[data-layout="mobile"] .adaptive-desk[open],
 html[data-layout="mobile"] .account-dialog[open],
-html[data-layout="mobile"] .audio-dialog[open] {
+html[data-layout="mobile"] .audio-dialog[open],
+html[data-layout="mobile"] .game-menu-dialog[open] {
   max-height: 100dvh;
   overflow: hidden;
   display: flex;
@@ -580,7 +581,8 @@ html[data-layout="mobile"] .audio-dialog[open] {
   .dispatch-desk[open],
   .adaptive-desk[open],
   .account-dialog[open],
-  .audio-dialog[open] {
+  .audio-dialog[open],
+  .game-menu-dialog[open] {
     inset: 0;
     width: 100vw;
     max-width: 100vw;
@@ -777,7 +779,8 @@ html[data-layout="mobile"] .entry-grid img {
   html[data-view-mode="tablet"] #fieldbook[open],
   html[data-view-mode="tablet"] .dispatch-desk[open],
   html[data-view-mode="tablet"] .adaptive-desk[open],
-  html[data-view-mode="tablet"] .audio-dialog[open] {
+  html[data-view-mode="tablet"] .audio-dialog[open],
+  html[data-view-mode="tablet"] .game-menu-dialog[open] {
     width: min(820px, 96vw);
     max-height: 92dvh;
   }
@@ -803,7 +806,8 @@ html[data-layout="mobile"] .entry-grid img {
   html[data-view-mode="mobile"] .dispatch-desk[open],
   html[data-view-mode="mobile"] .adaptive-desk[open],
   html[data-view-mode="mobile"] .account-dialog[open],
-  html[data-view-mode="mobile"] .audio-dialog[open] {
+  html[data-view-mode="mobile"] .audio-dialog[open],
+  html[data-view-mode="mobile"] .game-menu-dialog[open] {
     inset: 0;
     width: min(440px, 96vw);
     max-width: min(440px, 96vw);
@@ -814,4 +818,322 @@ html[data-layout="mobile"] .entry-grid img {
     border-radius: 12px;
     box-shadow: 6px 6px 0 #21160c;
   }
+}
+
+/* ============================================================
+   FULL-SCREEN GAME HUD & UNIFIED ESCAPE MENU / SETTINGS OVERLAY
+   ============================================================ */
+body > footer {
+  display: none;
+}
+
+body > header {
+  border-bottom: 3px solid #21160c;
+}
+
+body > header .mast,
+body.at-menu > header .mast {
+  width: 100%;
+  max-width: none;
+  min-height: 54px;
+  padding: 5px clamp(14px, 2.4vw, 28px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: nowrap;
+  gap: 10px;
+}
+
+body > header .mast h1,
+body.at-menu > header .mast h1 {
+  font-size: clamp(1.3rem, 2.2vw, 1.85rem);
+  -webkit-text-stroke: 2px #fff;
+  white-space: nowrap;
+}
+
+body > header .mast nav,
+body.at-menu > header .mast nav {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+
+.game-menu-btn {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0.4rem 0.95rem;
+  border: 2px solid #21160c;
+  border-radius: 10px;
+  background: #fffef5;
+  color: #17140e;
+  font-weight: 800;
+  white-space: nowrap;
+  box-shadow: 2px 2px 0 #21160c;
+}
+
+.game-menu-btn[aria-expanded="true"] {
+  background: #174f43;
+  color: #fffef5;
+}
+
+/* Main Menu compact spacing for full-screen fit */
+body.at-menu #home:not([hidden]) {
+  min-height: calc(100dvh - 134px);
+  padding: 20px 16px;
+}
+
+.menu-board .menu-stack {
+  gap: 12px;
+  margin: 18px 0 22px;
+}
+
+.menu-board .menu-stack button {
+  min-height: 48px;
+  font-size: clamp(17px, 1.65vw, 22px);
+}
+
+/* Desktop Full-Screen Split (100dvh, edge-to-edge 3D + scrollable Panel) */
+html[data-layout="desktop"] body:not(.at-menu) {
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+html[data-layout="desktop"] body:not(.at-menu) main {
+  width: 100%;
+  max-width: none;
+  padding: 0;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+html[data-layout="desktop"] #game:not([hidden]) {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+html[data-layout="desktop"] #game .strip {
+  padding: 8px 20px;
+  margin: 0;
+  border-bottom: 2px solid #21160c;
+  background: #f2f2e7;
+  flex-shrink: 0;
+}
+
+html[data-layout="desktop"] #game .counter {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.16fr) minmax(0, 1fr);
+  gap: 0;
+  align-items: stretch;
+}
+
+html[data-layout="desktop"] #game .counter:has(figure.is-collapsed) {
+  grid-template-columns: minmax(0, 260px) minmax(0, 1fr);
+}
+
+html[data-layout="desktop"] #game figure {
+  height: 100%;
+  position: static;
+  border: 0;
+  border-right: 2px solid var(--ink);
+  display: flex;
+  flex-direction: column;
+}
+
+html[data-layout="desktop"] #game .stage {
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 240px;
+}
+
+html[data-layout="desktop"] #panel {
+  height: 100%;
+  overflow-y: auto;
+  border: 0;
+  box-shadow: none;
+  padding: 24px 28px;
+}
+
+/* Mobile & Tablet slim single-row HUD adjustments */
+html[data-layout="mobile"] body > header .mast,
+html[data-layout="mobile"] body.at-menu > header .mast {
+  padding: 6px 12px;
+  min-height: 52px;
+  flex-wrap: nowrap;
+}
+
+html[data-layout="mobile"] body > header .mast nav,
+html[data-layout="mobile"] body.at-menu > header .mast nav {
+  width: auto;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+html[data-layout="mobile"] .player-status {
+  width: auto;
+  max-width: 54vw;
+  overflow: hidden;
+  font-size: 0.8rem;
+  padding: 4px 8px;
+}
+
+html[data-layout="mobile"] #player-score {
+  display: none;
+}
+
+html[data-layout="mobile"] .player-label:nth-of-type(2) {
+  display: none;
+}
+
+/* Game Menu / Escape Overlay Modal */
+.game-menu-dialog {
+  padding: 0;
+  width: min(540px, 94vw);
+  max-height: 90dvh;
+  overflow: auto;
+  border: 3px solid #21160c;
+  border-radius: 14px;
+  box-shadow: 6px 6px 0 #21160c;
+}
+
+.game-menu-dialog::backdrop {
+  background: rgba(22, 34, 25, 0.6);
+  backdrop-filter: blur(4px);
+}
+
+.game-menu-dialog .book-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+
+.game-menu-dialog .book-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+
+.game-menu-dialog [aria-pressed="true"] {
+  background: #174f43;
+  color: #fffef5;
+  border-color: #21160c;
+}
+
+.game-menu-body {
+  padding: 16px;
+}
+
+.menu-player-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  border: 2px solid #174f43;
+  border-radius: 8px;
+  background: #e1efdc;
+  color: #174f43;
+  font-weight: 700;
+}
+
+.game-menu-stack {
+  display: grid;
+  gap: 10px;
+}
+
+.game-menu-stack button {
+  width: 100%;
+  min-height: 48px;
+  text-align: center;
+  font-size: 1rem;
+}
+
+.menu-credit {
+  margin: 14px 0 0;
+  text-align: center;
+  color: #405348;
+}
+
+.settings-section + .settings-section {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid #c6c8b6;
+}
+
+.settings-section h3 {
+  margin: 0 0 10px;
+  font-size: 1rem;
+  color: #174f43;
+}
+
+.settings-row-grid {
+  display: grid;
+  gap: 8px;
+}
+
+.settings-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border: 1.5px solid var(--line);
+  border-radius: 6px;
+  background: #f8f8ee;
+}
+
+.settings-item span {
+  font-weight: 650;
+}
+
+.settings-item button {
+  min-width: 136px;
+}
+
+.settings-audio-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.settings-audio-head h3 {
+  margin: 0;
+}
+
+.game-menu-foot-actions {
+  margin-top: 16px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.game-menu-foot-actions button {
+  width: 100%;
+  min-height: 46px;
+}
+
+html[data-layout="mobile"] .game-menu-dialog[open] {
+  border-radius: 0;
+  border: 0;
+  box-shadow: none;
+}
+
+html[data-layout="mobile"] .settings-item {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+
+html[data-layout="mobile"] .settings-item button {
+  width: 100%;
 }

@@ -101,7 +101,9 @@ try {
     return await js('window.shopRouteScene?.().meshes > 0 && !!window.shopRouteAudio');
   }, '3D scene & audio loaded', 120000);
 
-  // 2. Header #audio-btn bilingual labels & touch target size
+  // 2. Open unified Settings from Main menu -> verify #audio-btn bilingual labels & touch target size
+  await js(`document.querySelector('#home-settings').click()`);
+  assert.ok(await js(`!!document.querySelector('#game-menu[open]')`), 'Game menu Settings tab should open from #home-settings');
   const btnRect = await js(`(()=>{const b=document.querySelector('#audio-btn').getBoundingClientRect();return {w:b.width,h:b.height,text:document.querySelector('#audio-btn').textContent}})()`);
   assert.ok(btnRect.w >= 44 && btnRect.h >= 44, `Audio button too small: ${JSON.stringify(btnRect)}`);
   assert.equal(btnRect.text, 'Bunyi');
@@ -110,9 +112,7 @@ try {
   await js(`document.querySelector('#lang').click()`);
   assert.equal(await js(`document.querySelector('#audio-btn').textContent`), 'Bunyi');
 
-  // 3. Open settings, change volume sliders, verify persistence across reload
-  await js(`document.querySelector('#audio-btn').click()`);
-  assert.ok(await js(`!!document.querySelector('#audio-dialog[open]')`), 'Audio dialog should open');
+  // 3. Change volume sliders inside Settings, verify persistence across reload
   await js(`(()=>{
     const set=(k,v)=>{const el=document.querySelector('[data-audio-range="'+k+'"]');el.value=v;el.dispatchEvent(new Event('input',{bubbles:true}))};
     set('master',50);set('music',40);set('sfx',80);
@@ -125,16 +125,16 @@ try {
   assert.ok(Math.abs(s1.effectiveSfx - 0.4) < 1e-6);
   assert.equal(s1.bgmSrc, './assets/audio/andriih-cozy-soulful-music-599220.mp3');
 
-  // Mobile 390x844 overflow check inside #audio-dialog
+  // Mobile 390x844 overflow check inside #game-menu[open]
   await call('Emulation.setDeviceMetricsOverride', {width: 390, height: 844, deviceScaleFactor: 1, mobile: true});
   await delay(300);
-  const mobileModal = await js(`(()=>{const d=document.querySelector('#audio-dialog[open]');return {sw:d.scrollWidth,cw:d.clientWidth,docOverflow:document.documentElement.scrollWidth-innerWidth}})()`);
-  assert.ok(mobileModal.sw <= mobileModal.cw && mobileModal.docOverflow <= 0, `Mobile audio dialog overflow: ${JSON.stringify(mobileModal)}`);
+  const mobileModal = await js(`(()=>{const d=document.querySelector('#game-menu[open]');return {sw:d.scrollWidth,cw:d.clientWidth,docOverflow:document.documentElement.scrollWidth-innerWidth}})()`);
+  assert.ok(mobileModal.sw <= mobileModal.cw && mobileModal.docOverflow <= 0, `Mobile settings dialog overflow: ${JSON.stringify(mobileModal)}`);
   await call('Emulation.setDeviceMetricsOverride', {width: 1280, height: 840, deviceScaleFactor: 1, mobile: false});
   await delay(200);
 
-  await js(`document.querySelector('[data-audio="close"]').click()`);
-  assert.ok(await js(`!document.querySelector('#audio-dialog[open]')`));
+  await js(`document.querySelector('#menu-close').click()`);
+  assert.ok(await js(`!document.querySelector('#game-menu[open]')`));
 
   await js(`window.__beforeAudioReload = true`);
   await call('Page.reload', {});
@@ -146,7 +146,7 @@ try {
   assert.equal(reloaded.sfx, 0.8);
 
   // Mute & auto-unmute on Test sound
-  await js(`document.querySelector('#audio-btn').click()`);
+  await js(`document.querySelector('#home-settings').click()`);
   await js(`document.querySelector('[data-audio="mute"]').click()`);
   const mutedState = await js(`window.shopRouteAudio()`);
   assert.equal(mutedState.muted, true);
@@ -157,7 +157,7 @@ try {
   const unmutedState = await js(`window.shopRouteAudio()`);
   assert.equal(unmutedState.muted, false);
   assert.equal(unmutedState.lastSfx, 'shopOpen');
-  await js(`document.querySelector('[data-audio="close"]').click()`);
+  await js(`document.querySelector('#menu-close').click()`);
 
   // 4. Verify interactive SFX across gameplay & continuous van moving engine -> arrival chime
   await js(`document.querySelector('#start-shift').click()`);

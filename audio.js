@@ -70,6 +70,9 @@ export function createAudioController({
     }
   }
 
+  const mountedContainers = new Set();
+  const boundContainers = new WeakSet();
+
   function applyVolumes() {
     const mv = effectiveMusicVolume(settings);
     const sv = effectiveSfxVolume(settings);
@@ -86,6 +89,10 @@ export function createAudioController({
       bgm.play()?.catch(() => {});
     }
     paintButton();
+    for (const el of mountedContainers) {
+      if (el.isConnected) renderControlsInto(el);
+      else mountedContainers.delete(el);
+    }
   }
 
   function unlock() {
@@ -294,13 +301,78 @@ export function createAudioController({
     btn.dataset.muted = String(settings.muted);
   }
 
-  function renderDialog() {
+  function controlsMarkup() {
     const pct = n => Math.round(n * 100);
     const slider = (key, label) => `
       <label class="audio-row">
         <span class="audio-row-head"><span>${label}</span><strong data-audio-pct="${key}">${pct(settings[key])}%</strong></span>
         <input type="range" min="0" max="100" step="5" value="${pct(settings[key])}" data-audio-range="${key}" aria-label="${label}">
       </label>`;
+    return `
+      <div class="audio-toggles">
+        <button type="button" data-audio="mute" aria-pressed="${settings.muted}" class="${settings.muted ? 'primary' : ''}">
+          ${settings.muted ? t('Unmute all audio', 'Nyahsenyapkan semua bunyi') : t('Mute all audio', 'Senyapkan semua bunyi')}
+        </button>
+        <button type="button" data-audio="test">${t('Test sound', 'Uji bunyi')}</button>
+      </div>
+      <div class="audio-sliders">
+        ${slider('master', t('Master volume', 'Kelantangan utama'))}
+        ${slider('music', t('Cozy background music', 'Muzik latar'))}
+        ${slider('sfx', t('Sound effects & van', 'Kesan bunyi & van'))}
+      </div>
+      <p class="audio-credit"><small>${t('Track: Cozy Soulful Music (offline loop)', 'Lagu: Cozy Soulful Music (gelung luar talian)')}</small></p>`;
+  }
+
+  function renderControlsInto(container) {
+    if (!container) return;
+    const focusedAttr = container.contains(document.activeElement)
+      ? (document.activeElement?.dataset?.audio ? `[data-audio="${document.activeElement.dataset.audio}"]` : document.activeElement?.dataset?.audioRange ? `[data-audio-range="${document.activeElement.dataset.audioRange}"]` : null)
+      : null;
+    container.innerHTML = controlsMarkup();
+    if (focusedAttr) container.querySelector(focusedAttr)?.focus({ preventScroll: true });
+  }
+
+  function bindContainer(container) {
+    if (!container || boundContainers.has(container)) return;
+    boundContainers.add(container);
+    container.addEventListener('input', e => {
+      const key = e.target?.dataset?.audioRange;
+      if (!key) return;
+      const rawPct = Number(e.target.value);
+      setVolume(key, rawPct / 100);
+    });
+    container.addEventListener('click', e => {
+      const act = e.target.closest('[data-audio]')?.dataset.audio;
+      if (!act) return;
+      if (act === 'close') {
+        play('modalClose');
+        dlg.close();
+        return;
+      }
+      if (act === 'mute') {
+        toggleMute();
+        if (!settings.muted) play('click');
+        return;
+      }
+      if (act === 'test') {
+        if (settings.muted) {
+          settings = { ...settings, muted: false };
+          saveSettings(settings);
+          applyVolumes();
+        }
+        play('shopOpen');
+      }
+    });
+  }
+
+  function mountControls(container) {
+    if (!container) return;
+    mountedContainers.add(container);
+    bindContainer(container);
+    renderControlsInto(container);
+  }
+
+  function renderDialog() {
     dlg.innerHTML = `
       <div class="book-head">
         <strong id="audio-title">${t('Sound & volume settings', 'Tetapan bunyi & kelantangan')}</strong>
@@ -308,18 +380,7 @@ export function createAudioController({
       </div>
       <div class="book-body audio-body">
         <p class="audio-note">${t('Adjust cozy background music and interactive sound effects independently.', 'Laraskan muzik latar dan kesan bunyi interaksi secara berasingan.')}</p>
-        <div class="audio-toggles">
-          <button type="button" data-audio="mute" aria-pressed="${settings.muted}" class="${settings.muted ? 'primary' : ''}">
-            ${settings.muted ? t('Unmute all audio', 'Nyahsenyapkan semua bunyi') : t('Mute all audio', 'Senyapkan semua bunyi')}
-          </button>
-          <button type="button" data-audio="test">${t('Test sound', 'Uji bunyi')}</button>
-        </div>
-        <div class="audio-sliders">
-          ${slider('master', t('Master volume', 'Kelantangan utama'))}
-          ${slider('music', t('Cozy background music', 'Muzik latar'))}
-          ${slider('sfx', t('Sound effects & van', 'Kesan bunyi & van'))}
-        </div>
-        <p class="audio-credit"><small>${t('Track: Cozy Soulful Music (offline loop)', 'Lagu: Cozy Soulful Music (gelung luar talian)')}</small></p>
+        ${controlsMarkup()}
       </div>`;
   }
 
@@ -332,41 +393,7 @@ export function createAudioController({
     dlg.querySelector('[data-audio="mute"]')?.focus({ preventScroll: true });
   }
 
-  dlg.addEventListener('input', e => {
-    const key = e.target?.dataset?.audioRange;
-    if (!key) return;
-    const rawPct = Number(e.target.value);
-    setVolume(key, rawPct / 100);
-    const out = dlg.querySelector(`[data-audio-pct="${key}"]`);
-    if (out) out.textContent = `${Math.round(settings[key] * 100)}%`;
-  });
-
-  dlg.addEventListener('click', e => {
-    const act = e.target.closest('[data-audio]')?.dataset.audio;
-    if (!act) return;
-    if (act === 'close') {
-      play('modalClose');
-      dlg.close();
-      return;
-    }
-    if (act === 'mute') {
-      toggleMute();
-      if (!settings.muted) play('click');
-      renderDialog();
-      dlg.querySelector('[data-audio="mute"]')?.focus({ preventScroll: true });
-      return;
-    }
-    if (act === 'test') {
-      if (settings.muted) {
-        settings = { ...settings, muted: false };
-        saveSettings(settings);
-        applyVolumes();
-        renderDialog();
-      }
-      play('shopOpen');
-      dlg.querySelector('[data-audio="test"]')?.focus({ preventScroll: true });
-    }
-  });
+  bindContainer(dlg);
 
   dlg.addEventListener('close', () => {
     dlg.innerHTML = '';
@@ -380,6 +407,7 @@ export function createAudioController({
     startVan,
     stopVan,
     openSettings,
+    mountControls,
     paintButton,
     unlock,
     setVolume,

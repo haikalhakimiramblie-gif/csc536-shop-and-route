@@ -142,8 +142,10 @@ try {
     return await js('window.shopRouteScene?.().meshes > 0');
   }, '3D scene loaded', 120000);
 
-  // 1. Display Mode Switcher & Persistence
+  // 1. Display Mode Switcher & Persistence (via unified #home-settings / #game-menu)
   assert.ok(await js(`!!document.querySelector('#view-mode')`), 'Missing #view-mode toggle button');
+  await js(`document.querySelector('#home-settings').click()`);
+  assert.ok(await js(`!!document.querySelector('#game-menu[open]')`));
   assert.equal(await js(`document.documentElement.dataset.viewMode`), 'auto');
   assert.equal(await js(`document.documentElement.dataset.layout`), 'desktop');
   assert.match(await js(`document.querySelector('#view-mode').textContent`), /Paparan: Auto/);
@@ -157,12 +159,12 @@ try {
   assert.equal(await js(`document.documentElement.dataset.viewMode`), 'mobile');
   assert.equal(await js(`document.documentElement.dataset.layout`), 'mobile');
   assert.match(await js(`document.querySelector('#view-mode').textContent`), /Mod Mudah Alih/);
-  await delay(250);
-  await shot('desktop-manual-mobile-mode');
-
   await js(`document.querySelector('#lang').click()`);
   assert.match(await js(`document.querySelector('#view-mode').textContent`), /Mobile mode/);
   await js(`document.querySelector('#lang').click()`);
+  await js(`document.querySelector('#menu-close').click()`);
+  await delay(250);
+  await shot('desktop-manual-mobile-mode');
 
   await js(`window.__respBeforeReload = true`);
   await call('Page.reload', {});
@@ -174,7 +176,9 @@ try {
   assert.equal(await js(`document.documentElement.dataset.viewMode`), 'mobile');
   assert.equal(await js(`document.documentElement.dataset.layout`), 'mobile');
 
+  await js(`document.querySelector('#home-settings').click()`);
   await js(`document.querySelector('#view-mode').click()`);
+  await js(`document.querySelector('#menu-close').click()`);
   assert.equal(await js(`document.documentElement.dataset.viewMode`), 'auto');
   assert.equal(await js(`document.documentElement.dataset.layout`), 'desktop');
 
