@@ -348,8 +348,8 @@ html[data-layout="mobile"] .mast {
 }
 
 html[data-layout="mobile"] .mast h1 {
-  font-size: clamp(1.35rem, 5.5vw, 1.75rem);
-  line-height: 1.05;
+  font-size: clamp(1.1rem, 4.6vw, 1.35rem);
+  line-height: 1.1;
 }
 
 html[data-layout="mobile"] .mast nav {
@@ -851,9 +851,16 @@ body.at-menu > header .mast {
 }
 
 body > header .mast h1,
-body.at-menu > header .mast h1 {
-  font-size: clamp(1.3rem, 2.2vw, 1.85rem);
-  -webkit-text-stroke: 2px #fff;
+body.at-menu > header .mast h1,
+.entry-head strong {
+  font-family: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  font-weight: 800;
+  font-size: clamp(1.2rem, 2.05vw, 1.65rem);
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  color: #17140e;
+  -webkit-text-stroke: 0 transparent;
+  text-shadow: none;
   white-space: nowrap;
 }
 

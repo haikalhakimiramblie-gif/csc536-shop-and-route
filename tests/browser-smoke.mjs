@@ -121,7 +121,10 @@ try{
   await db('close');
 
   assert.equal(await js(`getComputedStyle(document.querySelector('header')).backgroundColor`),'rgb(246, 109, 51)');
-  assert.equal(await js(`getComputedStyle(document.querySelector('.mast h1')).webkitTextStrokeColor`),'rgb(255, 255, 255)');
+  const mastStyle=await js(`(()=>{const s=getComputedStyle(document.querySelector('.mast h1'));return {stroke:s.webkitTextStrokeWidth,font:s.fontFamily,color:s.color}})()`);
+  assert.equal(mastStyle.stroke,'0px');
+  assert.equal(/impact/i.test(mastStyle.font),false);
+  assert.equal(mastStyle.color,'rgb(23, 20, 14)');
   for(const locale of ['bm','en']){
     if(locale==='en')await js(`document.querySelector('#lang').click()`);
     await js(`document.querySelector('#home-guide').click()`);
