@@ -5,7 +5,7 @@ import {adaptiveDesk} from './adaptive-ui.js?v=4';
 import {createFieldbook} from './fieldbook.js?v=4';
 import {SHIFT_FRUITS,MAP_SKINS,freshSeed,generateShift,mapStep,hasEdgeBetween,mapDistance,isValidSpanningTree,compareRoute,shiftLedger} from './shift-ai.mjs?v=4';
 import {normalizeViewMode,nextViewMode,resolveEffectiveLayout,viewModeLabel,sceneToggleLabel} from './view-mode.mjs?v=5';
-import {createAudioController} from './audio.js?v=5';
+import {createAudioController} from './audio.js?v=6';
 import {shouldToggleGameMenuOnEscape,gameMenuButtonLabel,fullscreenLabel} from './game-menu-state.mjs?v=6';
 const $=s=>document.querySelector(s), panel=$('#panel');
 let lang='bm';try{lang=localStorage.getItem('shop-route-lang')==='en'?'en':'bm'}catch{}

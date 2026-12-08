@@ -90,9 +90,13 @@ export function createAudioController({
     }
     paintButton();
     for (const el of mountedContainers) {
-      if (el.isConnected) renderControlsInto(el);
-      else mountedContainers.delete(el);
+      if (el.isConnected) {
+        if (!syncControlsIn(el)) renderControlsInto(el);
+      } else {
+        mountedContainers.delete(el);
+      }
     }
+    if (dlg.open) syncControlsIn(dlg);
   }
 
   function unlock() {
@@ -306,7 +310,7 @@ export function createAudioController({
     const slider = (key, label) => `
       <label class="audio-row">
         <span class="audio-row-head"><span>${label}</span><strong data-audio-pct="${key}">${pct(settings[key])}%</strong></span>
-        <input type="range" min="0" max="100" step="5" value="${pct(settings[key])}" data-audio-range="${key}" aria-label="${label}">
+        <input type="range" min="0" max="100" step="1" value="${pct(settings[key])}" data-audio-range="${key}" aria-label="${label}">
       </label>`;
     return `
       <div class="audio-toggles">
@@ -323,12 +327,35 @@ export function createAudioController({
       <p class="audio-credit"><small>${t('Track: Cozy Soulful Music (offline loop)', 'Lagu: Cozy Soulful Music (gelung luar talian)')}</small></p>`;
   }
 
+  function syncControlsIn(container) {
+    if (!container) return false;
+    const muteBtn = container.querySelector('[data-audio="mute"]');
+    const masterRange = container.querySelector('[data-audio-range="master"]');
+    if (!muteBtn || !masterRange) return false;
+    muteBtn.setAttribute('aria-pressed', String(settings.muted));
+    muteBtn.classList.toggle('primary', settings.muted);
+    muteBtn.textContent = settings.muted
+      ? t('Unmute all audio', 'Nyahsenyapkan semua bunyi')
+      : t('Mute all audio', 'Senyapkan semua bunyi');
+    for (const key of ['master', 'music', 'sfx']) {
+      const pctVal = Math.round(settings[key] * 100);
+      const pctEl = container.querySelector(`[data-audio-pct="${key}"]`);
+      if (pctEl) pctEl.textContent = `${pctVal}%`;
+      const rangeEl = container.querySelector(`[data-audio-range="${key}"]`);
+      if (rangeEl && Number(rangeEl.value) !== pctVal) {
+        rangeEl.value = String(pctVal);
+      }
+    }
+    return true;
+  }
+
   function renderControlsInto(container) {
     if (!container) return;
     const focusedAttr = container.contains(document.activeElement)
       ? (document.activeElement?.dataset?.audio ? `[data-audio="${document.activeElement.dataset.audio}"]` : document.activeElement?.dataset?.audioRange ? `[data-audio-range="${document.activeElement.dataset.audioRange}"]` : null)
       : null;
     container.innerHTML = controlsMarkup();
+    container.dataset.audioLang = language();
     if (focusedAttr) container.querySelector(focusedAttr)?.focus({ preventScroll: true });
   }
 
@@ -369,6 +396,7 @@ export function createAudioController({
     if (!container) return;
     mountedContainers.add(container);
     bindContainer(container);
+    if (container.dataset.audioLang === language() && syncControlsIn(container)) return;
     renderControlsInto(container);
   }
 

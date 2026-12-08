@@ -112,6 +112,36 @@ try {
   await js(`document.querySelector('#lang').click()`);
   assert.equal(await js(`document.querySelector('#audio-btn').textContent`), 'Bunyi');
 
+  // 2b. Verify smooth hold-and-drag sliding on range input without DOM teardown
+  const dragRect = await js(`(()=>{
+    const el = document.querySelector('[data-audio-range="master"]');
+    el.scrollIntoView({block: 'center'});
+    window.__dragSlider = el;
+    const r = el.getBoundingClientRect();
+    return {left: r.left, top: r.top, width: r.width, height: r.height};
+  })()`);
+  const cy = dragRect.top + dragRect.height / 2;
+  const xStart = dragRect.left + dragRect.width * 0.2;
+  const xMid = dragRect.left + dragRect.width * 0.55;
+  const xEnd = dragRect.left + dragRect.width * 0.85;
+  await call('Input.dispatchMouseEvent', {type: 'mousePressed', x: xStart, y: cy, button: 'left', buttons: 1, clickCount: 1});
+  await call('Input.dispatchMouseEvent', {type: 'mouseMoved', x: xStart + 12, y: cy, button: 'left', buttons: 1});
+  const dragStartPct = Number(await js(`document.querySelector('[data-audio-range="master"]').value`));
+  await call('Input.dispatchMouseEvent', {type: 'mouseMoved', x: xMid, y: cy, button: 'left', buttons: 1});
+  const dragMidPct = Number(await js(`document.querySelector('[data-audio-range="master"]').value`));
+  await call('Input.dispatchMouseEvent', {type: 'mouseMoved', x: xEnd, y: cy, button: 'left', buttons: 1});
+  const dragEndPct = Number(await js(`document.querySelector('[data-audio-range="master"]').value`));
+  await call('Input.dispatchMouseEvent', {type: 'mouseReleased', x: xEnd, y: cy, button: 'left', buttons: 0, clickCount: 1});
+  const afterDrag = await js(`({
+    sameNode: document.querySelector('[data-audio-range="master"]') === window.__dragSlider,
+    pctText: document.querySelector('[data-audio-pct="master"]').textContent,
+    master: window.shopRouteAudio().master
+  })`);
+  assert.equal(afterDrag.sameNode, true, 'Slider DOM element must remain mounted while dragging');
+  assert.ok(dragStartPct < dragMidPct && dragMidPct < dragEndPct, `Expected continuous increase during drag, got ${dragStartPct} -> ${dragMidPct} -> ${dragEndPct}`);
+  assert.equal(afterDrag.pctText, `${dragEndPct}%`);
+  assert.ok(Math.abs(afterDrag.master - dragEndPct / 100) < 1e-6);
+
   // 3. Change volume sliders inside Settings, verify persistence across reload
   await js(`(()=>{
     const set=(k,v)=>{const el=document.querySelector('[data-audio-range="'+k+'"]');el.value=v;el.dispatchEvent(new Event('input',{bubbles:true}))};
