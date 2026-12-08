@@ -1,0 +1,10 @@
+services:
+  shop-and-route:
+    build: .
+    container_name: shop-and-route
+    ports:
+      - "127.0.0.1:18536:18536"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped

@@ -1,0 +1,15 @@
+# Curriculum and prototype evidence
+
+References are to the supplied local PDFs, using printed textbook page numbers. BM vocabulary was checked against the chapters; EN is an instructional translation, checked against the bilingual word lists (pp. 129, 271) and the English Meeting document. This is not a separate English-textbook or SME certification.
+
+| Learning task | Primary textbook pages | Project reference & implementation |
+|---|---|---|
+| Interpret delivery locations, roads, simple graph and degree | Bab5.pdf 130–132 | Meeting/Dokumen_Penjelasan_Kurikulum_SME_BM.pdf and Curriculum_and_Design_Briefing_Document_EN.pdf p. 2. Workshop counts incident roads on the undirected underlying network. |
+| Interpret arrows, compare route weights, translate distance into fuel cost | Bab5.pdf 135–138, 146–149 | Meeting p. 2. Driving honours the traffic directions; the fuel bill uses the actual path and shift rate, not the number of edges. |
+| Build a subgraph and a delivery tree | Bab5.pdf 139–143 | Meeting p. 2. Learners toggle locations and inspect the original roads retained. Multi-drop coverage must connect all vertices without a cycle; a tree need not be a single drivable route or a minimum-weight tree. The workshop does not simulate capital-gated expansion. |
+| Set a SMART target; interpret active/passive income and fixed/variable expenses | Bab10.pdf 272–277 | Meeting p. 3. The numerical shift is a shop scenario. Rent received for kiosk space illustrates passive income; sales commission is not presented as universally passive. |
+| Distinguish cash flow from profit, reserve savings, review a plan | Bab10.pdf 274, 277–282; Meeting p. 3 | The 10% savings guideline appears on printed p. 282, not p. 275 as cited in the briefing. In the simulation, the transfer is shown separately from operating expenses. Unsold inventory/COGS is a shop application. |
+
+UI comparison: UIUX/03_Screen_Previews/home-bm-preview.png and how-to-play-bm.png informed the orange masthead, introduction and shop image, numbered instructional stations and return/entry actions. The new guide uses pictures captured from the playable game rather than showing mockup-only controls.
+
+Rubric source: Rubric/2. 536Project Rubric (2).xlsx, `rubric`, rows 3–5. Functionality (15%): the five rule tests passed and a real Chromium run loaded seven models, accepted a valid route and tree, reconciled a ledger and opened Day 2. Usability (10%): the same run opened the menu and restored a partially selected route, decoded all six guide pictures in both languages, opened and dismissed the workshop, and verified the responsive page did not overflow at 390px. UI/UX (5%): game images sit beside task instructions; the title, selected map tab and close controls were visually inspected in actual screenshots. See `evidence/00-main-menu.png`, `05-illustrated-guide.png` and `smoke.json`. Source for reproducibility: `browser-smoke.mjs`. These are developer checks. Next collect Form 4 observations: can a first-time player explain degree, distinguish a route from a tree and return from the guide without prompting? No playtest outcomes or rubric marks are claimed.

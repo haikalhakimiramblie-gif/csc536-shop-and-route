@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {mission,grade,inspect} from '../dispatch-study.mjs';
+test('two legal delivery routes trade hops for weight; closure changes the optimum',()=>{for(let seed=0;seed<32;seed++){const m=mission(seed);assert.equal(inspect(m,'0124').km,m.shortKm);assert.equal(inspect(m,'024').km>m.shortKm,true);assert.equal(inspect(m,'0124',true),null);assert.equal(grade(m,7,{route:'01234',km:inspect(m,'01234',true).km,rm:inspect(m,'01234',true).km*m.rate}),true)}});

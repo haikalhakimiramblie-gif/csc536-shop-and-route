@@ -1,0 +1,37 @@
+{
+  "shop": {
+    "url": "assets/FruitShop_Game_v02.glb",
+    "source": "Games/Shop/FruitShop_Game_v02.glb",
+    "sha256": "5e6a85b2056522f0e663b9e71434e8728dafa8efce5e0e39a524d54fc7511e44"
+  },
+  "items": {
+    "url": "assets/FruitShop_ItemLibrary_v02.glb",
+    "source": "Games/Shop/FruitShop_ItemLibrary_v02.glb",
+    "sha256": "11a18fff200a0d2cc1bb34a4e1288174b52268f9748fe7a0c71ef4692dc99ce5"
+  },
+  "manager": {
+    "url": "assets/Shop_Manager_Animation_Test.glb",
+    "source": "Games/Model/Shop_Manager/Shop_Manager_Animation_Test.glb",
+    "sha256": "94167b5b0119842de5380e9fab914bd14e5508cb2ff5064654f0c18567dab713"
+  },
+  "hijab": {
+    "url": "assets/Manager_Female_Hijab_Static_v04.glb",
+    "source": "Games/Model/Manager_Female_Hijab/Manager_Female_Hijab_Static_v04.glb",
+    "sha256": "e2c2e2ac422570c1227d93000b75bfe83784c2006d0eed58edfe13e09eed62f4"
+  },
+  "female": {
+    "url": "assets/Customer_Young_Female_Animated_v01.glb",
+    "source": "Games/Model/Customer_Young_Female/Customer_Young_Female_Animated_v01.glb",
+    "sha256": "708a6d4bed35bcdb23e3843fd9339d7a4081064529a0895c637d76ff94167d95"
+  },
+  "male": {
+    "url": "assets/Customer_Young_Male_Animated_v03.glb",
+    "source": "Games/Model/Customer_Young_Male/Customer_Young_Male_Animated_v03.glb",
+    "sha256": "60f914e2f5d2664323392972a1e3fb265c160599f31f1c4f533556143b282960"
+  },
+  "van": {
+    "url": "assets/Delivery_Van_Game_v01.glb",
+    "source": "Games/Model/Delivery_Van/Delivery_Van_Game_v01.glb",
+    "sha256": "08de95ccd3cc37806f55d00f3a2e75b7cd9cc5d167ff958554ec3f724556616b"
+  }
+}

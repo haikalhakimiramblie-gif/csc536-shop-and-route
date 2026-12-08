@@ -1,0 +1,41 @@
+{
+  "scene": {
+    "loaded": 7,
+    "meshes": 202200,
+    "scene": "shop",
+    "phase": "goal",
+    "skin": "pekan",
+    "van": {
+      "start": "A",
+      "startPos": [
+        -5.2,
+        0.2
+      ],
+      "vanPos": [
+        -5.2,
+        0.2
+      ],
+      "activeRoads": 0
+    }
+  },
+  "desktop": "1280x840",
+  "mobile": "390x844",
+  "day1": {
+    "totalQty": 8,
+    "skin": "lembah",
+    "topology": "diamond",
+    "start": "A",
+    "end": "F",
+    "kmKey": "12-7-12-9-5-10-5-3-5"
+  },
+  "day2": {
+    "totalQty": 6,
+    "skin": "pantai",
+    "topology": "zigzag",
+    "start": "A",
+    "end": "F",
+    "kmKey": "8-5-2-12-2-8-10-11-7"
+  },
+  "consoleErrors": [],
+  "modelRequests": 21
+}
