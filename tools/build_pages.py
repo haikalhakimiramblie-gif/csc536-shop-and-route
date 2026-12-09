@@ -11,8 +11,8 @@ MAX_FILE_BYTES = 25 * 1024 * 1024  # 25 MiB Cloudflare Pages limit
 MAX_FILE_COUNT = 20_000
 IGNORE_NAMES = {"__pycache__", ".DS_Store", "Thumbs.db"}
 ASSET_DIRS = ("css", "js", "mjs", "assets", "vendor")
-FORBIDDEN_DIRS = ("tests", "server", "anti-slop", "tools")
-FORBIDDEN_FILES = ("Start Game.cmd", "Dockerfile", "docker-compose.yml")
+FORBIDDEN_DIRS = ("tests", "server", "anti-slop", "tools", "cloudflare", "functions")
+FORBIDDEN_FILES = ("Start Game.cmd", "Dockerfile", "docker-compose.yml", "wrangler.toml")
 
 HEADERS_CONTENT = """/*
   X-Content-Type-Options: nosniff

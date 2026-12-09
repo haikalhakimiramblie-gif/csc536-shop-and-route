@@ -46,6 +46,7 @@
   isolation: isolate;
   min-height: calc(100svh - 68px);
   padding: 38px 16px;
+  touch-action: pan-y;
 }
 
 #home-scene {
@@ -54,6 +55,7 @@
   z-index: -1;
   border: 0;
   background: var(--bg-stage) url('../assets/entry/shop.webp') center / cover;
+  pointer-events: none;
 }
 
 html[data-theme="dark"] #home-scene::after {
@@ -74,6 +76,7 @@ html[data-theme="dark"] #home-scene::after {
 #home-scene canvas {
   position: absolute;
   inset: 0;
+  pointer-events: none;
 }
 
 #home-scene #scene-status {

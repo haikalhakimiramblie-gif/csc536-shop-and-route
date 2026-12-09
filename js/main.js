@@ -1,5 +1,8 @@
 import {submit,summary,scoreStrip,marks,passed,earnedScore,markPercent,shiftMastery} from '../mjs/score.mjs?v=4';
-import {localProfiles} from './local-profiles.js?v=4';
+import {localProfiles} from './local-profiles.js?v=5';
+import {extractShiftProgress} from '../mjs/leaderboard.mjs?v=1';
+import {createLeaderboardClient} from '../mjs/leaderboard-client.mjs?v=1';
+import {createLeaderboardUi} from './leaderboard-ui.js?v=1';
 import {dispatchDesk} from './dispatch-ui.js?v=4';
 import {adaptiveDesk} from './adaptive-ui.js?v=4';
 import {createFieldbook,LESSONS} from './fieldbook.js?v=8';
@@ -15,6 +18,7 @@ let viewMode='auto';try{viewMode=normalizeViewMode(localStorage.getItem('shop-ro
 const prefersDark=()=>Boolean(window.matchMedia?.('(prefers-color-scheme: dark)')?.matches);
 let theme='light';try{theme=normalizeTheme(localStorage.getItem(THEME_STORAGE_KEY),prefersDark())}catch{theme=normalizeTheme(null,prefersDark())}
 let sceneCollapsed=false, panelCollapsed=false, dockTab='task', dockGuidePage=0;
+let lastRenderPhase=null, lastRenderDockTab=null, lastRenderBook=null, lastRenderLocked=false;
 const t=(en,bm)=>lang==='en'?en:bm, rm=n=>'RM '+n.toFixed(2);
 const phases=['goal','order','route','tree','ledger','result'];
 
@@ -34,7 +38,40 @@ function switchPlayer(saved){
   if(!s.attempts){s.attempts={};s.partialScore=true}
   started=!!saved;atHome=true;render();
 }
-const profiles=localProfiles({t,restore:switchPlayer,reset:()=>switchPlayer(null)});
+const leaderboardClient=createLeaderboardClient();
+function syncLeaderboardProgress({shiftPassed=false}={}){
+  if(!profiles?.signedIn?.())return;
+  const metrics=summary(s.attempts);
+  const progress=extractShiftProgress(s,{
+    earnedScoreVal:earnedScore(s),
+    accuracyVal:metrics.accuracy??0,
+    shiftPassed
+  });
+  if(progress.bestScore===0&&progress.highestStage===0&&progress.highestDay<=1)return;
+  leaderboardClient.submitScore(progress,profiles.session()).then(()=>{
+    if(leaderboardUi?.isOpen()||dockTab==='leaderboard')leaderboardUi.refresh();
+  });
+}
+const profiles=localProfiles({
+  t,
+  restore:switchPlayer,
+  reset:()=>switchPlayer(null),
+  onAuthChange:(sess,saved)=>{
+    if(sess.signedIn&&saved){
+      const sp=saved.phase==='result'&&shiftMastery(saved.points,5).passed&&['goal','order','route','tree','cash','save'].every(k=>passed(saved.stageMarks?.[k]??1000));
+      syncLeaderboardProgress({shiftPassed:sp});
+    }
+    leaderboardUi?.refresh?.();
+    syncGameMenu?.();
+  }
+});
+const leaderboardUi=createLeaderboardUi({
+  client:leaderboardClient,
+  profiles,
+  language:()=>lang,
+  onSfx:n=>audio?.play?.(n),
+  onPrivacyChange:()=>{syncGameMenu?.();if(!atHome&&dockTab==='settings')render()}
+});
 const fruit=k=>t(SHIFT_FRUITS[k].en,SHIFT_FRUITS[k].bm);
 const skinLabel=k=>t(MAP_SKINS[k]?.en??k,MAP_SKINS[k]?.bm??k);
 const destLabel=m=>m.destType==='school'?t(`School ${m.end}`,`Sekolah ${m.end}`):t(`House ${m.end}`,`Rumah ${m.end}`);
@@ -182,6 +219,7 @@ function dockBarHtml(){
   return `<div class="panel-dock-bar" role="tablist" aria-label="${t('Right drawer tabs','Tab panel kanan')}">
     <button type="button" data-dock-tab="task" aria-pressed="${dockTab==='task'}">${t('Task','Tugasan')}</button>
     <button type="button" data-dock-tab="guide" aria-pressed="${dockTab==='guide'}">${t('Guide','Panduan')}</button>
+    <button type="button" data-dock-tab="leaderboard" aria-pressed="${dockTab==='leaderboard'}" aria-label="${t('Leaderboard','Papan pendahulu')}">${t('Ranks','Carta')}</button>
     <button type="button" data-dock-tab="settings" aria-pressed="${dockTab==='settings'}">${t('Settings','Tetapan')}</button>
   </div>`;
 }
@@ -189,6 +227,14 @@ function dockBarHtml(){
 function render(focus=false){
  const mount=atHome?$('#home-scene'):document.querySelector('#game figure');if($('#stage').parentElement!==mount)mount.prepend($('#stage'));
  const previousAction=panel.contains(document.activeElement)?document.activeElement.dataset.act:null;
+ const prevSetting=panel.contains(document.activeElement)?document.activeElement.dataset.dockSetting:null;
+ const prevScrollEl=panel.querySelector('.panel-scroll');
+ const prevScrollTop=prevScrollEl?prevScrollEl.scrollTop:0;
+ const prevWindowY=window.scrollY;
+ const prevDetailsOpen=Boolean(panel.querySelector('.panel-scroll details[open]'));
+ const curKey=stageKey();
+ const curLocked=dockTab==='task'&&curKey!=='result'&&!passed(marks(s.stageErrors?.[curKey]||0));
+ const sameView=!focus&&s.phase===lastRenderPhase&&dockTab===lastRenderDockTab&&s.book===lastRenderBook&&curLocked===lastRenderLocked;
  document.documentElement.lang=lang==='en'?'en':'ms';document.querySelectorAll('[data-en][data-bm]').forEach(el=>el.textContent=el.dataset[lang]);$('#lang').setAttribute('aria-label',t('Tukar kepada Bahasa Melayu','Switch to English'));
  $('#practice-tools').hidden=!atHome;document.body.classList.toggle('at-menu',atHome);$('#lang').textContent=t('Bahasa Melayu','English');$('#home').hidden=!atHome;$('#game').hidden=atHome;$('#to-menu').hidden=atHome;$('#to-menu').disabled=busy;$('#restart').hidden=atHome;$('#start-shift').textContent=started?t('Resume shift','Sambung syif'):profiles.signedIn()?t('Enter shop','Masuk kedai'):t('Play as guest','Main sebagai tetamu'); profiles.paint();paintPlayer();if(!busy)profiles.save(s,started);applyTheme();applyViewMode();audio?.paintButton?.();syncGameMenu?.();
 
@@ -222,12 +268,17 @@ function render(focus=false){
       ?`<button type="button" data-dock-guide="next">${t('Next station','Stesen seterusnya')}</button>`
       :`<button type="button" data-dock-tab="task" class="primary">${t('Back to task','Kembali ke tugasan')}</button>`)
   );
+ }else if(dockTab==='leaderboard'){
+  headHtml=`<h2>${t('Leaderboard','Papan pendahulu')}</h2>`;
+  scrollHtml=`<div id="dock-leaderboard-mount"></div>`;
+  footHtml=act(`<button type="button" data-dock-tab="task" class="primary">${t('Back to task','Kembali ke tugasan')}</button>`);
  }else if(dockTab==='settings'){
   const tLbl=themeButtonLabel(theme,lang);
   const vLbl=viewModeLabel(viewMode,lang);
   const fsSupported=Boolean(document.documentElement.requestFullscreen);
   const fsText=fullscreenLabel(Boolean(document.fullscreenElement),lang);
   const s3Lbl=sceneToggleLabel(sceneCollapsed,lang);
+  const privacyItem=profiles.signedIn()?`<div class="settings-item"><span>${t('Leaderboard name','Nama di papan pendahulu')}</span><button type="button" data-dock-setting="privacy" aria-pressed="${!profiles.showName()}">${profiles.showName()?t('Name visible','Nama dipaparkan'):t('Name hidden','Nama disembunyikan')}</button></div>`:'';
   headHtml=`<h2>${t('Settings','Tetapan')}</h2>`;
   scrollHtml=`<section class="settings-section">
       <h3>${t('Language & Display','Bahasa & Paparan')}</h3>
@@ -237,6 +288,7 @@ function render(focus=false){
         <div class="settings-item"><span>${t('Screen layout','Mod paparan')}</span><button type="button" data-dock-setting="view" aria-pressed="${viewMode!=='auto'}">${vLbl.text}</button></div>
         ${fsSupported?`<div class="settings-item"><span>${t('Window','Skrin')}</span><button type="button" data-dock-setting="fullscreen">${fsText}</button></div>`:''}
         <div class="settings-item"><span>${t('3D Scene','Paparan 3D')}</span><button type="button" data-dock-setting="3d" aria-pressed="${sceneCollapsed}">${s3Lbl.text}</button></div>
+        ${privacyItem}
       </div>
     </section>
     <section class="settings-section">
@@ -293,7 +345,7 @@ function render(focus=false){
    const rev=summary(s.attempts).review[0];
    scrollHtml=statusBanner+ticket(row(t('Map skin','Tema peta'),skinLabel(m.skin))+row(t('Your route','Laluan anda'),`${s.path.join(' → ')} · ${kmNow} km`)+row(t('Shortest route','Laluan terpendek'),`${b.path.join(' → ')} · ${b.km} km`)+row(t('Unsold inventory asset','Aset inventori belum dijual'),rm(l.inventory))+row(t('Operating profit','Untung operasi'),rm(l.profit))+row(t('Net cash flow','Aliran tunai bersih'),`${rm(l.cash)} · ${l.cash===0?t('balanced','seimbang'):l.cash<0?t('deficit','kurangan'):t('surplus','lebihan')}`)+row(t('Cash left after savings','Perubahan tunai selepas simpanan'),rm(l.available))+row(t('Emergency fund to date','Dana kecemasan terkumpul'),rm(s.bank+l.reserve)))+ticket(Object.entries(s.stageMarks||{}).map(([k,v])=>row(({goal:t('Budget','Bajet'),order:t('Pack','Bungkus'),route:t('Route','Laluan'),tree:t('Network','Rangkaian'),cash:t('Cash flow','Aliran tunai'),save:t('Savings','Simpanan')})[k],`${v}/1000 (${markPercent(v)}%)`)).join(''))+`<details><summary>${t('Review the five checks','Semak lima tugasan')}</summary>${['goal','route','tree','cash','save'].map((k,i)=>row([t('Savings target','Matlamat simpanan'),t('Shortest route','Laluan terpendek'),t('Tree','Pokok'),t('Cash flow','Aliran tunai'),t('Emergency transfer','Pindahan dana kecemasan')][i],s.points[k]?t('Correct','Betul'):t('Review','Ulang kaji'))).join('')}</details>`+(rev?p(t('Practise next: ','Latihan seterusnya: ')+topics[rev]+'.'):'');
    const finishCta=shiftPassed?btn('next',t('Open next shift','Buka syif seterusnya'),'primary'):btn('repeat-shift',t('Repeat whole shift','Ulang keseluruhan syif'),'primary');
-   footActs=act(finishCta);
+   footActs=act(finishCta+btn('leaderboard',t('Leaderboard','Papan pendahulu'),'option'));
   }
 
   const stageMarkHtml=key!=='result'?`<small class="score-note">${t(`Stage marks: ${value}/1000 (${markPercent(value)}%) · Pass: 600 (60%).`,`Markah peringkat: ${value}/1000 (${markPercent(value)}%) · Lulus: 600 (60%).`)}</small>`:'';
@@ -304,12 +356,31 @@ function render(focus=false){
 
  panel.innerHTML=`${dockBarHtml()}<div class="panel-head">${headHtml}</div><div class="panel-scroll-wrap"><div class="panel-scroll">${scrollHtml}</div></div><div class="panel-foot">${footHtml}</div>`;
  panel.dataset.phase=s.phase;
+ if(sameView&&prevDetailsOpen){const d=panel.querySelector('.panel-scroll details');if(d)d.open=true}
  if(dockTab==='settings')audio.mountControls($('#dock-audio-mount'));
+ const restoreScroll=()=>{
+  const nextScrollEl=panel.querySelector('.panel-scroll');
+  if(!nextScrollEl)return;
+  const maxTop=Math.max(0,nextScrollEl.scrollHeight-nextScrollEl.clientHeight);
+  const targetTop=sameView?Math.min(prevScrollTop,maxTop):0;
+  const prevBeh=nextScrollEl.style.scrollBehavior;
+  nextScrollEl.style.scrollBehavior='auto';
+  nextScrollEl.scrollTop=targetTop;
+  nextScrollEl.style.scrollBehavior=prevBeh;
+ };
+ restoreScroll();
+ if(dockTab==='leaderboard'){leaderboardUi.renderInto($('#dock-leaderboard-mount'),{compact:true}).then(()=>{if(sameView)restoreScroll()})}
+ else leaderboardUi.clearInlineMount();
  bindPanelScrollCue();
 
  if(!focus&&previousAction)panel.querySelector(`[data-act="${previousAction}"]:not(:disabled)`)?.focus({preventScroll:true});
+ else if(!focus&&prevSetting)panel.querySelector(`[data-dock-setting="${prevSetting}"]:not(:disabled)`)?.focus({preventScroll:true});
  if(focus){const title=panel.querySelector('h2');if(title){title.tabIndex=-1;title.focus({preventScroll:true})}if(innerWidth<=960){if(sceneCollapsed)panel.scrollIntoView({block:'start'});else window.scrollTo({top:0})}}
- world?.setState({...s,phase:atHome?'goal':s.phase,product:o.items[0].product,basket:s.packed,packed:totalPacked(),lang});
+ else if(sameView&&(innerWidth<=960||document.documentElement.dataset.layout!=='desktop')&&Math.abs(window.scrollY-prevWindowY)>1){
+  window.scrollTo({top:prevWindowY,behavior:'instant'});
+ }
+ lastRenderPhase=s.phase;lastRenderDockTab=dockTab;lastRenderBook=s.book;lastRenderLocked=curLocked;
+ world?.setState({...s,atHome,phase:atHome?'goal':s.phase,product:o.items[0].product,basket:s.packed,packed:totalPacked(),lang});
 }
 
 function node(id){
@@ -355,7 +426,7 @@ panel.addEventListener('click',event=>{
  const dt=event.target.closest('[data-dock-tab]');
  if(dt){
   const nextTab=dt.dataset.dockTab;
-  dockTab=nextTab==='guide'||nextTab==='settings'?nextTab:'task';
+  dockTab=['guide','settings','leaderboard'].includes(nextTab)?nextTab:'task';
   if(dockTab==='guide')dockGuidePage=Math.max(0,phases.indexOf(s.phase));
   panelCollapsed=false;
   audio.play('click');
@@ -381,19 +452,21 @@ panel.addEventListener('click',event=>{
   if(actKey==='view'){viewMode=nextViewMode(viewMode);try{localStorage.setItem('shop-route-view-mode',viewMode)}catch{}audio.play('click');render();return}
   if(actKey==='fullscreen'){toggleFullscreen();return}
   if(actKey==='3d'){sceneCollapsed=!sceneCollapsed;audio.play('click');render();return}
+  if(actKey==='privacy'){toggleLeaderboardPrivacy();return}
  }
  const rn=event.target.closest('[data-route-node]');if(rn&&!busy){node(rn.dataset.routeNode);return}
  const re=event.target.closest('[data-route-edge]');if(re&&!busy){routeEdge(Number(re.dataset.routeEdge));return}
  const b=event.target.closest('[data-act]');if(!b||b.disabled||busy)return;const a=b.dataset.act,o=s.order,m=s.map;feedback=null;
  if(a==='repeat-shift'){audio.stopVan(false);generation++;busy=false;s={day:s.day,bank:s.bank,carriedScore:s.carriedScore,seed:s.seed,order:s.order,map:s.map,phase:'goal',packed:{},budgetChecked:false,path:[m.start],selected:[],points:{},miss:{},attempts:{},stageErrors:{},stageMarks:{},goal:false,book:0,done:false};audio.play('shopOpen');enter('goal');showShiftBanner();return}
  if(a==='retry-stage'){const key=stageKey();s.stageErrors??={};s.stageMarks??={};s.stageErrors[key]=0;s.stageMarks[key]=1000;if(key==='route')s.path=[m.start];if(key==='tree')s.selected=[];if(key==='order'){s.packed={};s.budgetChecked=false}if(key==='cash'||key==='save'){s.book=0;s.stageErrors.cash=0;s.stageErrors.save=0;s.stageMarks.cash=1000;s.stageMarks.save=1000}audio.play('shopOpen');render(true);return}
- if(!passed(marks(s.stageErrors?.[stageKey()]||0))&&a!=='workshop')return;
+ if(!passed(marks(s.stageErrors?.[stageKey()]||0))&&a!=='workshop'&&a!=='leaderboard')return;
  if(a==='mission'){openMission();return}
  if(a==='workshop'){guide.open(s.phase,true,true);return}
+ if(a==='leaderboard'){leaderboardUi.open(b);return}
  if(a.startsWith('goal')){
   const l=shiftLedger(o,m.optimal.km);
   mark('goal',a==='goal0');
-  if(a==='goal0'){audio.play('success');return enter('order')}
+  if(a==='goal0'){audio.play('success');enter('order');syncLeaderboardProgress();return}
   audio.play(passed(marks(s.stageErrors?.goal||0))?'error':'shiftFail');
   notice(`Use a measurable amount and a deadline: ${rm(l.reserve)} per shift × 10 shifts.`,`Gunakan jumlah yang boleh diukur dan tempoh masa: ${rm(l.reserve)} setiap syif × 10 syif.`,true);
  }
@@ -413,7 +486,7 @@ panel.addEventListener('click',event=>{
   else{audio.play(passed(marks(s.stageErrors?.order||0))?'error':'shiftFail');if(a==='budget-cogs')notice('Include the unsold reserve units too—cash pays for all stock bought, though unsold fruit remains inventory asset.','Kira unit simpanan juga—tunai membayar semua stok yang dibeli, walaupun baki stok kekal sebagai aset inventori.',true);
   else notice('Retail sales revenue is not procurement cost. Sum (quantity + 1 reserve) × wholesale cost per fruit.','Hasil jualan bukan kos belian. Jumlahkan (kuantiti + 1 simpanan) × kos borong setiap buah.',true)}
  }
- else if(a==='seal'){audio.play('seal');return enter('route')}
+ else if(a==='seal'){audio.play('seal');enter('route');syncLeaderboardProgress();return}
  else if(a.startsWith('node-'))return node(a.slice(5));
  else if(a==='undo'){if(s.path.length>1){s.path.pop();audio.play('undo')}}
  else if(a==='drive'){
@@ -424,12 +497,12 @@ panel.addEventListener('click',event=>{
    notice(`Your route took ${cmp.actualKm} km. An alternate route through vertex ${cmp.pivot} (d(${cmp.pivot}) = ${cmp.pivotDegree}) takes ${cmp.optimalKm} km, saving ${cmp.kmGap} km (${rm(cmp.fuelDiff)} in fuel). Undo and compare.`,`Laluan anda mengambil ${cmp.actualKm} km. Laluan alternatif melalui bucu ${cmp.pivot} (d(${cmp.pivot}) = ${cmp.pivotDegree}) hanya ${cmp.optimalKm} km, menjimatkan ${cmp.kmGap} km (${rm(cmp.fuelDiff)} bahan api). Undur dan bandingkan.`,true);
    render();return;
   }
-  busy=true;const token=generation;audio.startVan();render();const done=()=>{if(token!==generation){audio.stopVan(false);return}busy=false;audio.stopVan(true);enter('tree')};if(world)world.drive([...s.path],done);else done();return;
+  busy=true;const token=generation;audio.startVan();render();const done=()=>{if(token!==generation){audio.stopVan(false);return}busy=false;audio.stopVan(true);enter('tree');syncLeaderboardProgress()};if(world)world.drive([...s.path],done);else done();return;
  }
  else if(a.startsWith('edge-'))return edge(Number(a.slice(5)));
  else if(a==='tree'){
   const ok=isValidSpanningTree(m,s.selected);mark('tree',ok);
-  if(ok){audio.play('success');return enter('ledger')}
+  if(ok){audio.play('success');enter('ledger');syncLeaderboardProgress();return}
   audio.play(passed(marks(s.stageErrors?.tree||0))?'error':'shiftFail');
   const need=Object.keys(m.nodes).length-1;
   notice(`A tree must reach every vertex using exactly ${need} edges. Remove a cycle or reconnect a missing vertex.`,`Pokok mesti menghubungkan setiap bucu dengan tepat ${need} tepi. Buang kitaran atau sambungkan bucu yang tertinggal.`,true);
@@ -439,10 +512,16 @@ panel.addEventListener('click',event=>{
   if(ok){
     if(s.book===1){
       const mastery=shiftMastery(s.points,5),allOk=['goal','order','route','tree','cash','save'].every(k=>passed(s.stageMarks?.[k]??1000));
-      audio.play(mastery.passed&&allOk?'shiftComplete':'shiftFail');
-      return enter('result');
+      const shiftPassed=mastery.passed&&allOk;
+      audio.play(shiftPassed?'shiftComplete':'shiftFail');
+      enter('result');
+      syncLeaderboardProgress({shiftPassed});
+      return;
     }
     audio.play('cashRegister');s.book=1;
+    render();
+    syncLeaderboardProgress();
+    return;
   }
   else{
     audio.play(passed(marks(s.stageErrors?.[stageKey()]||0))?'error':'shiftFail');
@@ -451,7 +530,7 @@ panel.addEventListener('click',event=>{
   }
  }
  else if(a==='next'&&s.phase==='result'){
-  const prev=s;generation++;s=fresh(s.day+1,s.bank+shiftLedger(o,mapDistance(m,s.path)).reserve,earnedScore(s),prev);audio.play('shopOpen');enter('goal');showShiftBanner();return;
+  const prev=s;generation++;s=fresh(s.day+1,s.bank+shiftLedger(o,mapDistance(m,s.path)).reserve,earnedScore(s),prev);audio.play('shopOpen');enter('goal');showShiftBanner();syncLeaderboardProgress();return;
  }
  render();
 });
@@ -529,6 +608,7 @@ gameMenu.innerHTML=`
         <button type="button" id="menu-open-settings"></button>
         <button type="button" id="fullscreen-btn"></button>
         <button type="button" id="help" data-en="How to play" data-bm="Cara bermain">Cara bermain</button>
+        <button type="button" id="menu-leaderboard"></button>
         <button type="button" id="restart" hidden data-en="Restart shift" data-bm="Mula semula syif">Mula semula syif</button>
         <button type="button" id="to-menu" hidden data-bm="Menu utama" data-en="Main menu">Menu utama</button>
         <button type="button" id="menu-login" hidden></button>
@@ -559,6 +639,10 @@ gameMenu.innerHTML=`
           <div class="settings-item" id="settings-3d-row">
             <span id="settings-3d-label"></span>
             <button id="settings-3d-btn" type="button"></button>
+          </div>
+          <div class="settings-item" id="settings-privacy-row" hidden>
+            <span id="settings-privacy-label"></span>
+            <button id="settings-privacy-btn" type="button"></button>
           </div>
         </div>
       </section>
@@ -609,6 +693,7 @@ function syncGameMenu(){
   $('#menu-resume').hidden=atHome;
   $('#menu-resume').textContent=t('Resume game','Sambung permainan');
   $('#menu-open-settings').textContent=t('Settings (Theme, Audio, Language, Display)','Tetapan (Tema, Bunyi, Bahasa, Paparan)');
+  $('#menu-leaderboard').textContent=t('Leaderboard','Papan pendahulu');
   const fsSupported=Boolean(document.documentElement.requestFullscreen);
   const fsText=fullscreenLabel(Boolean(document.fullscreenElement),lang);
   ['#fullscreen-btn','#settings-fullscreen-btn'].forEach(sel=>{
@@ -635,6 +720,17 @@ function syncGameMenu(){
     s3dBtn.textContent=lbl.text;
     s3dBtn.setAttribute('aria-label',lbl.ariaLabel);
     s3dBtn.setAttribute('aria-pressed',String(sceneCollapsed));
+  }
+  const sprRow=$('#settings-privacy-row'),sprBtn=$('#settings-privacy-btn'),sprLbl=$('#settings-privacy-label');
+  if(sprRow&&sprBtn&&sprLbl){
+    sprRow.hidden=!signed;
+    sprBtn.disabled=!signed;
+    sprLbl.textContent=t('Leaderboard name','Nama di papan pendahulu');
+    if(signed){
+      const vis=profiles.showName();
+      sprBtn.textContent=vis?t('Name visible','Nama dipaparkan'):t('Name hidden','Nama disembunyikan');
+      sprBtn.setAttribute('aria-pressed',String(!vis));
+    }
   }
   $('#settings-audio-head').textContent=t('Audio & Volume','Bunyi & Kelantangan');
   $('#menu-back').textContent=t('Back to menu','Kembali ke menu');
@@ -685,11 +781,25 @@ gameMenu.addEventListener('close',()=>{
 });
 document.addEventListener('fullscreenchange',()=>{syncGameMenu();if(!atHome&&dockTab==='settings')render()});
 
+async function toggleLeaderboardPrivacy(){
+  if(!profiles.signedIn())return;
+  const next=!profiles.showName();
+  profiles.setShowName(next);
+  await leaderboardClient.setPrivacy({showName:next},profiles.session());
+  audio.play('click');
+  syncGameMenu();
+  await leaderboardUi.refresh();
+  if(!atHome&&dockTab==='settings')render();
+}
+
 $('#theme-toggle').onclick=toggleTheme;
 $('#settings-theme-btn').onclick=toggleTheme;
+$('#settings-privacy-btn').onclick=toggleLeaderboardPrivacy;
 $('#panel-toggle').onclick=togglePanel;
 $('#game-menu-btn').onclick=e=>openGameMenu('menu',e.currentTarget);
 $('#home-settings').onclick=e=>openGameMenu('settings',e.currentTarget);
+$('#home-leaderboard').onclick=e=>leaderboardUi.open(e.currentTarget);
+$('#menu-leaderboard').onclick=()=>{closeGameMenu({restoreFocus:false,silent:true});leaderboardUi.open($('#game-menu-btn'))};
 $('#menu-tab-main').onclick=()=>{menuTab='menu';audio.play('click');syncGameMenu();$('#menu-pane-main button:not([hidden])')?.focus({preventScroll:true})};
 $('#menu-tab-settings').onclick=()=>{menuTab='settings';audio.play('click');syncGameMenu();$('#settings-theme-btn')?.focus({preventScroll:true})};
 $('#menu-open-settings').onclick=()=>{menuTab='settings';audio.play('click');syncGameMenu();$('#settings-theme-btn')?.focus({preventScroll:true})};
@@ -703,7 +813,7 @@ $('#settings-3d-btn').onclick=()=>{sceneCollapsed=!sceneCollapsed;audio.play('cl
 $('#menu-login').onclick=()=>{closeGameMenu({restoreFocus:false,silent:true});$('#login')?.click()};
 $('#menu-logout').onclick=()=>{closeGameMenu({restoreFocus:false,silent:true});$('#logout')?.click()};
 
-$('#lang').addEventListener('click',()=>{lang=lang==='en'?'bm':'en';try{localStorage.setItem('shop-route-lang',lang)}catch{}audio.play('click');render()});
+$('#lang').addEventListener('click',()=>{lang=lang==='en'?'bm':'en';try{localStorage.setItem('shop-route-lang',lang)}catch{}audio.play('click');render();leaderboardUi.refresh()});
 $('#view-mode').addEventListener('click',()=>{viewMode=nextViewMode(viewMode);try{localStorage.setItem('shop-route-view-mode',viewMode)}catch{}audio.play('click');applyViewMode();syncGameMenu()});
 $('#toggle-scene').addEventListener('click',()=>{sceneCollapsed=!sceneCollapsed;audio.play('click');applyViewMode();syncGameMenu()});
 window.addEventListener('resize',applyViewMode);
@@ -739,6 +849,7 @@ window.shopRouteViewMode=()=>({mode:viewMode,effective:resolveEffectiveLayout(vi
 window.shopRouteAudio=()=>audio.state();
 window.shopRouteMenu=()=>({open:gameMenu.open,tab:menuTab,fullscreen:Boolean(document.fullscreenElement)});
 window.shopRouteTheme=()=>({theme,panelCollapsed,dockTab});
+window.shopRouteLeaderboard=()=>({open:leaderboardUi.isOpen(),board:leaderboardUi.board(),mode:leaderboardClient.mode(),signedIn:profiles.signedIn(),showName:profiles.showName(),anonTag:profiles.anonTag()});
 window.shopRouteBanner=()=>({visible:!shiftBanner.hidden,text:shiftBanner.textContent.replace(/\s+/g,' ').trim()});
 render();
-try{const {mountWorld}=await import('./world.js?v=8');world=await mountWorld($('#stage'),{onNode:node,onEdge:edge,onRouteEdge:routeEdge,onProgress:(i,n)=>{progress=[i,n];$('#scene-status').textContent=t(`Opening models ${i} / ${n}…`,`Memuatkan model ${i} / ${n}…`)}});world.setTheme(theme);window.shopRouteScene=()=>world.summary();render()}catch(e){failed=true;console.error('3D scene:',e)}finally{loading=false;render()}
+try{const {mountWorld}=await import('./world.js?v=9');world=await mountWorld($('#stage'),{onNode:node,onEdge:edge,onRouteEdge:routeEdge,onProgress:(i,n)=>{progress=[i,n];$('#scene-status').textContent=t(`Opening models ${i} / ${n}…`,`Memuatkan model ${i} / ${n}…`)}});world.setTheme(theme);window.shopRouteScene=()=>world.summary();render()}catch(e){failed=true;console.error('3D scene:',e)}finally{loading=false;render()}

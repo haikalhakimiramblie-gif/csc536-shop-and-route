@@ -28,8 +28,12 @@ class NoCacheHandler(http.server.SimpleHTTPRequestHandler):
         super().end_headers()
 
 
+class DualQueueServer(http.server.ThreadingHTTPServer):
+    request_queue_size = 128
+
+
 handler = functools.partial(NoCacheHandler, directory=str(ROOT))
-with http.server.ThreadingHTTPServer((a.host, a.port), handler) as server:
+with DualQueueServer((a.host, a.port), handler) as server:
     display_host = '127.0.0.1' if a.host == '0.0.0.0' else a.host
     url = 'http://%s:%s/' % (display_host, server.server_port)
     print('Shop-and-Route: ' + url + '  |  Close this window to stop.', flush=True)

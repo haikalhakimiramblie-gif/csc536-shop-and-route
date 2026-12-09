@@ -9,3 +9,9 @@ Thumbs.db
 *.log
 .env
 .env.*
+dist
+cloudflare
+functions
+wrangler.toml
+node_modules
+tests

@@ -44,3 +44,25 @@
   color: var(--accent-teal);
   margin: 0.65rem 0;
 }
+
+.account-dialog label.account-check {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-height: 44px;
+  margin-top: 0.9rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.account-dialog label.account-check input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  min-width: 20px;
+  min-height: 20px;
+  padding: 0;
+  margin: 0;
+  accent-color: var(--accent-teal);
+  flex-shrink: 0;
+  cursor: pointer;
+}
