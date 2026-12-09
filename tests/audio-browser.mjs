@@ -18,7 +18,7 @@ assert.ok(chrome, 'Set CHROME_PATH to a Chromium executable');
 
 const server = externalUrl
   ? null
-  : spawn(process.env.PYTHON || 'python', ['-u', 'serve.py', '--no-browser'], {cwd: dir, stdio: ['ignore', 'pipe', 'ignore']});
+  : spawn(process.env.PYTHON || 'python', ['-u', 'server/serve.py', '--no-browser'], {cwd: dir, stdio: ['ignore', 'pipe', 'ignore']});
 const browser = spawn(
   chrome,
   [

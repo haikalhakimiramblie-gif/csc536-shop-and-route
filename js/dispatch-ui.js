@@ -1,5 +1,5 @@
-import {submit,summary,scoreStrip,marks,passed,markPercent,passedPercent} from './score.mjs';
-import {mission,grade,roads} from './dispatch-study.mjs';
+import {submit,summary,scoreStrip,marks,passed,markPercent,passedPercent} from '../mjs/score.mjs';
+import {mission,grade,roads} from '../mjs/dispatch-study.mjs';
 export function dispatchDesk(language, onSfx = null){
  const sfx=n=>onSfx?.(n);
  const d=document.createElement('dialog');d.className='dispatch-desk';d.setAttribute('aria-labelledby','dispatch-title');document.body.append(d);

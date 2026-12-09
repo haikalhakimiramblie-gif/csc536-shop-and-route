@@ -1,5 +1,5 @@
-import {degree,degreeSum,direct,generate,induced,inspectTrip,minimumTree,reviewTrip,roadBetween,solve,treeWeight} from './adaptive.mjs';
-import {marks,markPercent,passed} from './score.mjs';
+import {degree,degreeSum,direct,generate,induced,inspectTrip,minimumTree,reviewTrip,roadBetween,solve,treeWeight} from '../mjs/adaptive.mjs';
+import {marks,markPercent,passed} from '../mjs/score.mjs';
 
 const fruits = {apple:['Apple','Epal'],banana:['Banana','Pisang'],orange:['Orange','Oren'],mango:['Mango','Mangga'],watermelon:['Watermelon','Tembikai']};
 const layouts = {grid:['Grid City','Bandar Grid'],river:['Circular River Hub','Hab Sungai Melingkar'],star:['Radial Star Valley','Lembah Bintang'],web:['Spiderweb Outpost','Pos Sarang Labah-labah']};

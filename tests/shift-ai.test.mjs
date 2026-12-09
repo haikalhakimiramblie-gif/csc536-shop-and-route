@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import * as ai from '../shift-ai.mjs';
+import * as ai from '../mjs/shift-ai.mjs';
 
 test('generateOrder produces 4 to 8 mixed fruits, covers all fruit types, and preserves Bab 10 inventory rules', () => {
   const totals = new Set();

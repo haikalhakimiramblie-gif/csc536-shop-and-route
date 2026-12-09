@@ -1,4 +1,4 @@
-import {edges as defaultEdges, nodes as defaultNodes} from './rules.mjs';
+import {edges as defaultEdges, nodes as defaultNodes} from '../mjs/rules.mjs';
 export const LESSONS=[
  ['goal','Bajet','Budget','Tetapkan matlamat kewangan','Set a financial goal','Pilih matlamat yang khusus, boleh diukur, boleh dicapai, bersifat realistik dan mempunyai tempoh masa. Darabkan simpanan setiap syif dengan bilangan syif.','Choose a goal that is specific, measurable, attainable, realistic and time-bound. Multiply savings per shift by the number of shifts.','Bab 10 · 272–274'],
  ['order','Kaunter','Counter','Bungkus pesanan & semak bajet','Pack the order & check budget','Baca jenis dan kuantiti buah pada pesanan. Bungkus unit yang tepat ke dalam peti, kemudian sahkan jumlah kos belian stok borong. Stok simpanan yang belum dijual kekal sebagai aset inventori, bukan Kos Barang Dijual.','Read each fruit type and quantity on the order. Pack the exact items into the crate, then verify the wholesale stock procurement cost. Unsold reserve stock remains asset inventory, not cost of goods sold.','Bab 10 · 274–277'],

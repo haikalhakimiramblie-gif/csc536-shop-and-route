@@ -6,7 +6,7 @@ import {
   effectiveMusicVolume,
   effectiveSfxVolume,
   audioButtonLabel
-} from './audio-settings.mjs?v=5';
+} from '../mjs/audio-settings.mjs?v=5';
 
 function loadSettings() {
   try {

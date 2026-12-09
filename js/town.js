@@ -1,4 +1,4 @@
-import { MAP_SKINS } from './shift-ai.mjs?v=4';
+import { MAP_SKINS } from '../mjs/shift-ai.mjs?v=4';
 
 // The renderer, camera, lights and frame clock belong to the host.
 export async function makeTown({ THREE: T, load, nodes, edges, map = null, onNode, onEdge, onRouteEdge }) {

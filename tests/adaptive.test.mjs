@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import * as a from '../adaptive.mjs';
+import * as a from '../mjs/adaptive.mjs';
 
 const demo={start:'S',end:'H',vertices:['S','A','B','C','H'].map(id=>({id})),
   roads:[{id:0,a:'S',b:'A',km:2,oneWay:true},{id:1,a:'A',b:'H',km:2},{id:2,a:'S',b:'B',km:3},{id:3,a:'B',b:'C',km:2},{id:4,a:'C',b:'H',km:2},{id:5,a:'B',b:'H',km:1,closed:true}],

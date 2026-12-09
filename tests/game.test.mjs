@@ -1,4 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';import * as g from '../rules.mjs';
+import test from 'node:test';import assert from 'node:assert/strict';import * as g from '../mjs/rules.mjs';
 test('routing: directed restriction and weighted shortest path, not the fewest edges',()=>{assert.equal(g.step('A','S'),null);assert.equal(g.step('S','A'),3);assert.equal(g.distance(['S','B','H']),11);assert.equal(g.best().km,7);assert.equal(g.distance(g.best().path),7)});
 test('tree checks connectivity as well as number of edges',()=>{assert.equal(g.tree([0,1,2,6]),false);assert.equal(g.tree([0,1,3,6]),true);assert.equal(g.tree([0,1,3,3]),false)});
 test('ledger separates stock bought, stock sold and emergency savings',()=>{const l=g.ledger(1,7);assert.equal(l.cost,12);assert.equal(l.stockPaid,18);assert.equal(l.inventory,6);assert.equal(l.cash,l.sales+l.passive-l.stockPaid-l.fixed-l.fuel);assert.equal(l.profit-l.cash,6);assert.equal(l.reserve,Math.ceil((l.sales+l.passive)*10)/100);assert.equal(l.available,l.cash-l.reserve)});

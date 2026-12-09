@@ -10,7 +10,7 @@ import {
   panelToggleLabel,
   shouldTogglePanelOnKey,
   shiftBannerCopy,
-} from '../theme-state.mjs';
+} from '../mjs/theme-state.mjs';
 
 test('THEME_STORAGE_KEY and THEMES expose light and dark constants', () => {
   assert.equal(THEME_STORAGE_KEY, 'shop-route-theme');

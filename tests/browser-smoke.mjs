@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {fileURLToPath} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
-import {findSpanningTree} from '../shift-ai.mjs';
+import {findSpanningTree} from '../mjs/shift-ai.mjs';
 
 const externalUrl=process.env.SHOP_ROUTE_URL;
 const dir=fileURLToPath(new URL('../',import.meta.url));
@@ -15,7 +15,7 @@ mkdirSync(out,{recursive:true});
 const profile=mkdtempSync(join(process.env.TMPDIR||tmpdir(),'shop-route-'));
 const chrome=process.env.CHROME_PATH||['C:/Program Files/Google/Chrome/Application/chrome.exe','C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(existsSync);
 assert.ok(chrome,'Set CHROME_PATH to a Chromium executable');
-const server=externalUrl?null:spawn(process.env.PYTHON||'python',['-u','serve.py','--no-browser'],{cwd:dir,stdio:['ignore','pipe','ignore']});
+const server=externalUrl?null:spawn(process.env.PYTHON||'python',['-u','server/serve.py','--no-browser'],{cwd:dir,stdio:['ignore','pipe','ignore']});
 const browser=spawn(chrome,['--headless=new','--no-first-run','--disable-default-apps','--disable-extensions','--disable-background-networking','--remote-debugging-port=0',`--user-data-dir=${profile}`,`--use-angle=${process.env.CHROME_ANGLE||'swiftshader'}`,'--enable-unsafe-swiftshader','--window-size=1440,950','about:blank'],{stdio:'ignore'});
 let ws,seq=0;
 const pending=new Map(),errors=[],requests=[];

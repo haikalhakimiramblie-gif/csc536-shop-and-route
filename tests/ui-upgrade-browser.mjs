@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {fileURLToPath} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
-import {findSpanningTree} from '../shift-ai.mjs';
+import {findSpanningTree} from '../mjs/shift-ai.mjs';
 
 const externalUrl = process.env.SHOP_ROUTE_URL;
 const dir = fileURLToPath(new URL('../', import.meta.url));
@@ -21,7 +21,7 @@ assert.ok(chrome, 'Set CHROME_PATH to a Chromium executable');
 
 const server = externalUrl
   ? null
-  : spawn(process.env.PYTHON || 'python', ['-u', 'serve.py', '--no-browser'], {cwd: dir, stdio: ['ignore', 'pipe', 'ignore']});
+  : spawn(process.env.PYTHON || 'python', ['-u', 'server/serve.py', '--no-browser'], {cwd: dir, stdio: ['ignore', 'pipe', 'ignore']});
 const browser = spawn(
   chrome,
   [

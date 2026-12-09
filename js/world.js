@@ -3,8 +3,8 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {makeShop} from './shop.js?v=4';
 import {makeTown} from './town.js?v=4';
-import {nodes,edges} from './rules.mjs?v=4';
-import {MAP_SKINS} from './shift-ai.mjs?v=4';
+import {nodes,edges} from '../mjs/rules.mjs?v=4';
+import {MAP_SKINS} from '../mjs/shift-ai.mjs?v=4';
 
 const LIGHT_SHOP_BG = 0xe2e7d6;
 const DARK_SKINS = {

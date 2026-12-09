@@ -1,4 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';import * as score from '../score.mjs';
+import test from 'node:test';import assert from 'node:assert/strict';import * as score from '../mjs/score.mjs';
 const {submit,summary,marks,passed,PASS_MARKS,PASS_PERCENT,markPercent,passedPercent,shiftMastery}=score;
 
 test('total adds only finished stages to the score carried from earlier shifts',()=>{

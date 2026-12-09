@@ -8,7 +8,7 @@ import {
   effectiveMusicVolume,
   effectiveSfxVolume,
   audioButtonLabel
-} from '../audio-settings.mjs';
+} from '../mjs/audio-settings.mjs';
 
 test('DEFAULT_AUDIO provides balanced cozy levels and storage key', () => {
   assert.equal(AUDIO_STORAGE_KEY, 'shop-route-audio-v1');

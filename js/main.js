@@ -1,13 +1,13 @@
-import {submit,summary,scoreStrip,marks,passed,earnedScore,markPercent,shiftMastery} from './score.mjs?v=4';
+import {submit,summary,scoreStrip,marks,passed,earnedScore,markPercent,shiftMastery} from '../mjs/score.mjs?v=4';
 import {localProfiles} from './local-profiles.js?v=4';
 import {dispatchDesk} from './dispatch-ui.js?v=4';
 import {adaptiveDesk} from './adaptive-ui.js?v=4';
 import {createFieldbook,LESSONS} from './fieldbook.js?v=8';
-import {SHIFT_FRUITS,MAP_SKINS,freshSeed,generateShift,mapStep,hasEdgeBetween,mapDistance,isValidSpanningTree,compareRoute,shiftLedger} from './shift-ai.mjs?v=4';
-import {normalizeViewMode,nextViewMode,resolveEffectiveLayout,viewModeLabel,sceneToggleLabel} from './view-mode.mjs?v=5';
+import {SHIFT_FRUITS,MAP_SKINS,freshSeed,generateShift,mapStep,hasEdgeBetween,mapDistance,isValidSpanningTree,compareRoute,shiftLedger} from '../mjs/shift-ai.mjs?v=4';
+import {normalizeViewMode,nextViewMode,resolveEffectiveLayout,viewModeLabel,sceneToggleLabel} from '../mjs/view-mode.mjs?v=5';
 import {createAudioController} from './audio.js?v=7';
-import {shouldToggleGameMenuOnEscape,gameMenuButtonLabel,fullscreenLabel} from './game-menu-state.mjs?v=6';
-import {THEME_STORAGE_KEY,normalizeTheme,nextTheme,themeButtonLabel,metaThemeColor,panelToggleLabel,shouldTogglePanelOnKey,shiftBannerCopy} from './theme-state.mjs?v=9';
+import {shouldToggleGameMenuOnEscape,gameMenuButtonLabel,fullscreenLabel} from '../mjs/game-menu-state.mjs?v=6';
+import {THEME_STORAGE_KEY,normalizeTheme,nextTheme,themeButtonLabel,metaThemeColor,panelToggleLabel,shouldTogglePanelOnKey,shiftBannerCopy} from '../mjs/theme-state.mjs?v=9';
 
 const $=s=>document.querySelector(s), panel=$('#panel');
 let lang='bm';try{lang=localStorage.getItem('shop-route-lang')==='en'?'en':'bm'}catch{}

@@ -7,7 +7,7 @@ import {
   resolveEffectiveLayout,
   viewModeLabel,
   sceneToggleLabel
-} from '../view-mode.mjs';
+} from '../mjs/view-mode.mjs';
 
 test('VIEW_MODES exposes auto, tablet, and mobile in cycle order', () => {
   assert.deepEqual(VIEW_MODES, ['auto', 'tablet', 'mobile']);

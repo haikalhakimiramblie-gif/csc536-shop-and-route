@@ -5,7 +5,7 @@ import {
   shouldToggleGameMenuOnEscape,
   gameMenuButtonLabel,
   fullscreenLabel
-} from '../game-menu-state.mjs';
+} from '../mjs/game-menu-state.mjs';
 
 test('MENU_TABS defines menu and settings tabs in order', () => {
   assert.deepEqual(MENU_TABS, ['menu', 'settings']);

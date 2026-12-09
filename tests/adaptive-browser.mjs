@@ -5,7 +5,7 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {fileURLToPath} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
-import {degree,generate,induced,minimumTree,solve} from '../adaptive.mjs';
+import {degree,generate,induced,minimumTree,solve} from '../mjs/adaptive.mjs';
 
 const dir = fileURLToPath(new URL('../',import.meta.url));
 const out = join(dir,'tests','evidence');
@@ -13,7 +13,7 @@ const browserProfile = mkdtempSync(join(process.env.TMPDIR || tmpdir(),'shop-ada
 const chrome = process.env.CHROME_PATH || ['C:/Program Files/Google/Chrome/Application/chrome.exe','C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(existsSync);
 assert.ok(chrome,'Set CHROME_PATH to a Chromium executable');
 const external = process.env.SHOP_ROUTE_URL;
-const server = external ? null : spawn(process.env.PYTHON || 'python',['-u','serve.py','--no-browser'],{cwd:dir,stdio:['ignore','pipe','inherit']});
+const server = external ? null : spawn(process.env.PYTHON || 'python',['-u','server/serve.py','--no-browser'],{cwd:dir,stdio:['ignore','pipe','inherit']});
 const browser = spawn(chrome,['--headless=new','--no-first-run','--disable-background-networking','--disable-extensions','--remote-debugging-port=0',`--user-data-dir=${browserProfile}`,`--use-angle=${process.env.CHROME_ANGLE || 'swiftshader'}`,'--enable-unsafe-swiftshader','about:blank'],{stdio:'ignore'});
 let ws, sequence=0;
 const pending = new Map(), errors=[];

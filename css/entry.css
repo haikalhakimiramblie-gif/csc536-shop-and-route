@@ -53,7 +53,7 @@
   inset: 0;
   z-index: -1;
   border: 0;
-  background: var(--bg-stage) url('./assets/entry/shop.webp') center / cover;
+  background: var(--bg-stage) url('../assets/entry/shop.webp') center / cover;
 }
 
 html[data-theme="dark"] #home-scene::after {
