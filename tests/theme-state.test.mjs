@@ -48,7 +48,7 @@ test('themeButtonLabel returns bilingual BM/EN copy without forbidden terms', ()
 });
 
 test('metaThemeColor matches Night-Shift Dark and Light header tones', () => {
-  assert.equal(metaThemeColor('dark'), '#0D1218');
+  assert.equal(metaThemeColor('dark'), '#141210');
   assert.equal(metaThemeColor('light'), '#f66d33');
 });
 

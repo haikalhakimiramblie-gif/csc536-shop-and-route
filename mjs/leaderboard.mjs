@@ -2,7 +2,8 @@
 
 export const NICKNAME_REGEX = /^[A-Za-z0-9_]{3,24}$/;
 export const LEADERBOARD_STORAGE_KEY = 'shop-route.leaderboard.v1';
-export const MAX_SCORE_PER_DAY = 6000;
+export const MAX_STAGE = 8;
+export const MAX_SCORE_PER_DAY = 8000;
 export const LEADERBOARD_BOARDS = ['mark', 'level'];
 
 /**
@@ -41,8 +42,8 @@ export function formatAnonName(tag, lang = 'bm') {
  */
 export function formatLevelBadge(day, stage, lang = 'bm') {
   const safeDay = Math.max(1, Math.trunc(Number(day) || 1));
-  const safeStage = Math.max(0, Math.min(6, Math.trunc(Number(stage) || 0)));
-  return lang === 'en' ? `Day ${safeDay} · ${safeStage}/6` : `Hari ${safeDay} · ${safeStage}/6`;
+  const safeStage = Math.max(0, Math.min(MAX_STAGE, Math.trunc(Number(stage) || 0)));
+  return lang === 'en' ? `Day ${safeDay} · ${safeStage}/${MAX_STAGE}` : `Hari ${safeDay} · ${safeStage}/${MAX_STAGE}`;
 }
 
 function isGuestSession(session) {
@@ -88,8 +89,8 @@ export function validateSubmission(payload, session) {
   if (!Number.isFinite(highestDay) || !Number.isInteger(highestDay) || highestDay < 1 || highestDay > 10000) {
     return { ok: false, code: 'INVALID_DAY', error: 'Day must be an integer >= 1.' };
   }
-  if (!Number.isFinite(highestStage) || !Number.isInteger(highestStage) || highestStage < 0 || highestStage > 6) {
-    return { ok: false, code: 'INVALID_STAGE', error: 'Stage must be an integer between 0 and 6.' };
+  if (!Number.isFinite(highestStage) || !Number.isInteger(highestStage) || highestStage < 0 || highestStage > MAX_STAGE) {
+    return { ok: false, code: 'INVALID_STAGE', error: `Stage must be an integer between 0 and ${MAX_STAGE}.` };
   }
   if (!Number.isFinite(bestAccuracy) || bestAccuracy < 0 || bestAccuracy > 100) {
     return { ok: false, code: 'INVALID_ACCURACY', error: 'Accuracy must be between 0 and 100.' };
@@ -186,7 +187,7 @@ export function mergePersonalBest(existing, incoming) {
       showName: typeof incoming.showName === 'boolean' ? incoming.showName : true,
       bestScore: Math.max(0, Math.trunc(Number(incoming.bestScore) || 0)),
       highestDay: Math.max(1, Math.trunc(Number(incoming.highestDay) || 1)),
-      highestStage: Math.max(0, Math.min(6, Math.trunc(Number(incoming.highestStage) || 0))),
+      highestStage: Math.max(0, Math.min(MAX_STAGE, Math.trunc(Number(incoming.highestStage) || 0))),
       bestAccuracy: Math.max(0, Math.min(100, Math.round(Number(incoming.bestAccuracy) || 0))),
       achievedAt: incoming.achievedAt || nowIso,
       updatedAt: nowIso
@@ -195,7 +196,7 @@ export function mergePersonalBest(existing, incoming) {
 
   const inScore = Math.max(0, Math.trunc(Number(incoming.bestScore) || 0));
   const inDay = Math.max(1, Math.trunc(Number(incoming.highestDay) || 1));
-  const inStage = Math.max(0, Math.min(6, Math.trunc(Number(incoming.highestStage) || 0)));
+  const inStage = Math.max(0, Math.min(MAX_STAGE, Math.trunc(Number(incoming.highestStage) || 0)));
   const inAcc = Math.max(0, Math.min(100, Math.round(Number(incoming.bestAccuracy) || 0)));
 
   const scoreImproved = inScore > existing.bestScore;
@@ -335,12 +336,19 @@ export function extractShiftProgress(state, { earnedScoreVal = 0, accuracyVal = 
   let stage = 0;
   if (phase === 'order') stage = 1;
   else if (phase === 'route') stage = 2;
-  else if (phase === 'tree') stage = 3;
-  else if (phase === 'ledger') stage = state?.book ? 5 : 4;
-  else if (phase === 'result') stage = shiftPassed ? 6 : 5;
+  else if (phase === 'graphAudit') stage = 3;
+  else if (phase === 'subgraph') stage = 4;
+  else if (phase === 'tree') stage = 5;
+  else if (phase === 'ledger') stage = state?.book ? 7 : 6;
+  else if (phase === 'result') stage = shiftPassed ? 8 : 7;
+
+  let bestScore = Math.max(0, Math.trunc(Number(earnedScoreVal) || 0));
+  if (phase === 'result' && !shiftPassed && Number.isFinite(Number(state?.carriedScore))) {
+    bestScore = Math.min(bestScore, Math.max(0, Math.trunc(Number(state.carriedScore))));
+  }
 
   return {
-    bestScore: Math.max(0, Math.trunc(Number(earnedScoreVal) || 0)),
+    bestScore,
     highestDay: day,
     highestStage: stage,
     bestAccuracy: Math.max(0, Math.min(100, Math.round(Number(accuracyVal) || 0)))

@@ -9,7 +9,7 @@ const arrowPath = path => path.join(' → ');
 const sameSet = (a,b) => a.length === b.length && b.every(id => a.includes(id));
 const pair = (r, traffic = true) => `${r.a}${traffic && r.oneWay ? ' → ' : ' – '}${r.b}`;
 
-export function adaptiveDesk(language, onSfx = null) {
+export function adaptiveDesk(language, onSfx = null, calculator = null) {
   const sfx = name => onSfx?.(name);
   const dialog = document.createElement('dialog');
   dialog.className = 'adaptive-desk';
@@ -95,7 +95,12 @@ export function adaptiveDesk(language, onSfx = null) {
     const previous = dialog.activeElement ?? document.activeElement;
     const returnControl = previous?.dataset?.ad;
     const legendOpen = dialog.querySelector('.ad-legend')?.open;
-    dialog.innerHTML = `<div class="book-head"><strong>${t('Adaptive practice','Latihan adaptif')}</strong><div class="book-tools">${button('lang',t('Bahasa Melayu','English'))}${button('close',t('Close','Tutup'))}</div></div><div class="book-body"><p class="ad-case">${label(layouts[scenario.layout])} · ${t('Level','Tahap')} ${scenario.level}: ${tri(scenario.level)} · <span>${t('Case','Kes')} ${round}</span></p><h2 id="adaptive-title" tabindex="-1">${heads[stage]}</h2>${stage<4?`<p>${prompts[stage]}</p>`:''}${mapView()}${legend()}${content}${stage<4?`<p class="ad-marks">${stageKeys().map(k=>`${topic(k)}: ${marks(errors[k]||0)}/1000 (${markPercent(marks(errors[k]||0))}%)`).join(' · ')}. ${t('Pass: 600 (60%). Each incorrect submission costs 200 marks.','Lulus: 600 (60%). Setiap jawapan salah menolak 200 markah.')}</p>`:''}<p class="ad-feedback" role="status">${feedback?feedback():''}</p><details><summary>${t('Why this case?','Mengapa kes ini?')}</summary><p>${reason()} ${t('Case seed','Benih kes')}: <code data-ad-seed>${scenario.seed}</code></p></details></div>`;
+    const keepCalc = Boolean(calculator?.el && dialog.contains(calculator.el));
+    if (keepCalc) calculator.el.remove();
+    const calcBtn = calculator ? button('calc', '', `class="calc-trigger-btn" aria-controls="stage-calculator" aria-expanded="${Boolean(calculator.isOpen?.())}"`) : '';
+    dialog.innerHTML = `<div class="book-head"><strong>${t('Adaptive practice','Latihan adaptif')}</strong><div class="book-tools">${calcBtn}${button('lang',t('Bahasa Melayu','English'))}${button('close',t('Close','Tutup'))}</div></div><div class="book-body"><p class="ad-case">${label(layouts[scenario.layout])} · ${t('Level','Tahap')} ${scenario.level}: ${tri(scenario.level)} · <span>${t('Case','Kes')} ${round}</span></p><h2 id="adaptive-title" tabindex="-1">${heads[stage]}</h2>${stage<4?`<p>${prompts[stage]}</p>`:''}${mapView()}${legend()}${content}${stage<4?`<p class="ad-marks">${stageKeys().map(k=>`${topic(k)}: ${marks(errors[k]||0)}/1000 (${markPercent(marks(errors[k]||0))}%)`).join(' · ')}. ${t('Pass: 600 (60%). Each incorrect submission costs 200 marks.','Lulus: 600 (60%). Setiap jawapan salah menolak 200 markah.')}</p>`:''}<p class="ad-feedback" role="status">${feedback?feedback():''}</p><details><summary>${t('Why this case?','Mengapa kes ini?')}</summary><p>${reason()} ${t('Case seed','Benih kes')}: <code data-ad-seed>${scenario.seed}</code></p></details></div>`;
+    if (keepCalc) dialog.append(calculator.el);
+    calculator?.refreshLang?.();
     if (!focus && legendOpen!==undefined) dialog.querySelector('.ad-legend').open = legendOpen;
     if (focus) {dialog.querySelector('h2').focus({preventScroll:true});dialog.scrollTop=0;}
     else if (returnControl) (dialog.querySelector(`[data-ad="${returnControl}"]:not(:disabled)`) ?? dialog.querySelector('[data-ad=check], [data-ad=retry]'))?.focus({preventScroll:true});
@@ -155,10 +160,22 @@ export function adaptiveDesk(language, onSfx = null) {
   }
   dialog.addEventListener('input', event => {const {number}=event.target.dataset;if(number)numbers[number]=event.target.value;});
   dialog.addEventListener('change', event => {if(event.target.name==='adaptive-goal')objective=event.target.value;});
-  dialog.addEventListener('close', () => source?.focus());
+  dialog.addEventListener('cancel', event => {
+    if (calculator?.isOpen?.()) {
+      event.preventDefault();
+      calculator.close({ restoreFocus: true });
+    }
+  });
+  dialog.addEventListener('close', () => {
+    calculator?.close?.({ restoreFocus: false, silent: true });
+    calculator?.reparentToBody?.();
+    source?.focus();
+  });
   dialog.addEventListener('click', event => {
-    const action = event.target.closest('[data-ad]')?.dataset.ad;
+    const actionBtn = event.target.closest('[data-ad]');
+    const action = actionBtn?.dataset.ad;
     if (!action) return;
+    if (action==='calc') { calculator?.toggle?.(actionBtn, dialog); return; }
     if (action==='close') { sfx('modalClose'); return dialog.close(); }
     if (action==='lang') { document.querySelector('#lang')?.click(); return render(false); }
     if (action==='new' && report) {profile=direct(profile,evidence);restartCase();sfx('shopOpen');return render(true);}

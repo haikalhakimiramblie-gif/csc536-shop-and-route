@@ -127,7 +127,18 @@ try {
 
   for (const n of day1.map.optimal.path.slice(1)) await click('node-' + n);
   await click('drive');
-  await until(async () => await phase() === 'tree', 'tree phase', 90000);
+  await until(async () => await phase() === 'graphAudit', 'graphAudit phase', 90000);
+
+  // Miss first attempt on graphAudit, subgraph, tree, cash, save (1/8 = 13%)
+  await click('check-audit');
+  await js(`(()=>{const exp=${JSON.stringify(day1.auditPuzzle.expected)};for(const [k,v] of Object.entries(exp)){const el=document.querySelector('[data-audit-ans="'+k+'"]');el.value=String(v);el.dispatchEvent(new Event('input',{bubbles:true}))}})()`);
+  await click('check-audit');
+  assert.equal(await phase(), 'subgraph');
+
+  await click('check-subgraph');
+  for (const i of day1.subgraphPuzzle.expectedIds) await click('sg-edge-' + i);
+  await click('check-subgraph');
+  assert.equal(await phase(), 'tree');
 
   // Miss first attempt on tree, cash, save
   await click('tree'); // 0 edges -> wrong once
@@ -148,7 +159,7 @@ try {
   })`);
   assert.equal(resultState.hasNext, false, 'Must block advancing to next shift when mastery < 60%');
   assert.equal(resultState.hasRepeatShift, true, 'Must require Repeat whole shift when mastery < 60%');
-  assert.match(resultState.text, /20%/);
+  assert.match(resultState.text, /13%/);
   assert.match(resultState.text, /60%/);
 
   await click('repeat-shift');

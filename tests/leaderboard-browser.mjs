@@ -188,7 +188,13 @@ try {
 
     for (const n of day1.map.optimal.path.slice(1)) await clickAct('node-' + n);
     await clickAct('drive');
-    await until(() => js(`document.querySelector('#panel')?.dataset.phase === 'tree'`), 'tree phase after drive', 90000);
+    await until(() => js(`document.querySelector('#panel')?.dataset.phase === 'graphAudit'`), 'graphAudit phase after drive', 90000);
+    await js(`(()=>{const exp=${JSON.stringify(day1.auditPuzzle.expected)};for(const [k,v] of Object.entries(exp)){const el=document.querySelector('[data-audit-ans="'+k+'"]');el.value=String(v);el.dispatchEvent(new Event('input',{bubbles:true}))}})()`);
+    await clickAct('check-audit');
+    await until(() => js(`document.querySelector('#panel')?.dataset.phase === 'subgraph'`), 'subgraph phase', 15000);
+    for (const i of day1.subgraphPuzzle.expectedIds) await clickAct('sg-edge-' + i);
+    await clickAct('check-subgraph');
+    await until(() => js(`document.querySelector('#panel')?.dataset.phase === 'tree'`), 'tree phase', 15000);
 
     for (const edgeIdx of findSpanningTree(day1.map)) await clickAct('edge-' + edgeIdx);
     await clickAct('tree');
@@ -247,7 +253,7 @@ try {
   await delay(150);
   assert.equal(await js(`document.querySelectorAll('#leaderboard-dialog .lb-row').length`), 0, 'Guest must never submit to leaderboard');
 
-  // 2. Click Login/Register CTA from guest banner -> Register ali_juara & get perfect 6000 score on Day 1
+  // 2. Click Login/Register CTA from guest banner -> Register ali_juara & get perfect 8000 score on Day 1
   await js(`document.querySelector('#leaderboard-dialog [data-lb="login"]').click()`);
   await until(() => js(`!!document.querySelector('.account-dialog[open]')`), 'account modal from guest CTA');
   await js(`document.querySelector('.account-dialog[open] #register').click()`);
@@ -269,8 +275,8 @@ try {
   assert.equal(aliResultLb.hasPrivacyToggle, true);
   assert.equal(aliResultLb.rows.length, 1);
   assert.match(aliResultLb.rows[0], /ali_juara/);
-  assert.match(aliResultLb.rows[0], /6,000|6000/);
-  assert.match(aliResultLb.rows[0], /Hari 1 · 6\/6/);
+  assert.match(aliResultLb.rows[0], /8,000|8000/);
+  assert.match(aliResultLb.rows[0], /Hari 1 · 8\/8/);
   await js(`document.querySelector('#leaderboard-dialog .lb-close').click()`);
 
   // Desktop drawer tab check
@@ -294,18 +300,18 @@ try {
   await js(`document.querySelector('#menu-leaderboard').click()`);
   await delay(200);
 
-  // Verify Highest Mark board: #1 ali_juara (6,000), #2 siti_kilat (< 6,000)
+  // Verify Highest Mark board: #1 ali_juara (8,000), #2 siti_kilat (< 8,000)
   const markRows = await js(`Array.from(document.querySelectorAll('#leaderboard-dialog .lb-row')).map(r => r.innerText)`);
   assert.equal(markRows.length, 2);
-  assert.match(markRows[0], /#1[\s\S]*ali_juara[\s\S]*6,000|6000/);
-  assert.match(markRows[1], /#2[\s\S]*siti_kilat[\s\S]*Hari 2 · 0\/6/);
+  assert.match(markRows[0], /#1[\s\S]*ali_juara[\s\S]*8,000|8000/);
+  assert.match(markRows[1], /#2[\s\S]*siti_kilat[\s\S]*Hari 2 · 0\/8/);
 
-  // Switch to Highest Level board: #1 siti_kilat (Hari 2 · 0/6), #2 ali_juara (Hari 1 · 6/6)
+  // Switch to Highest Level board: #1 siti_kilat (Hari 2 · 0/8), #2 ali_juara (Hari 1 · 8/8)
   await js(`document.querySelector('#leaderboard-dialog [data-lb-tab="level"]').click()`);
   await delay(150);
   const levelRows = await js(`Array.from(document.querySelectorAll('#leaderboard-dialog .lb-row')).map(r => r.innerText)`);
-  assert.match(levelRows[0], /#1[\s\S]*siti_kilat[\s\S]*Hari 2 · 0\/6/);
-  assert.match(levelRows[1], /#2[\s\S]*ali_juara[\s\S]*Hari 1 · 6\/6/);
+  assert.match(levelRows[0], /#1[\s\S]*siti_kilat[\s\S]*Hari 2 · 0\/8/);
+  assert.match(levelRows[1], /#2[\s\S]*ali_juara[\s\S]*Hari 1 · 8\/8/);
   await shot('01-leaderboard-light-level');
 
   // Toggle Dark Mode & Highest Mark screenshot
@@ -363,7 +369,7 @@ try {
   const enText = await js(`document.querySelector('#leaderboard-dialog .lb-root').innerText`);
   assert.equal(enText.includes('siti_kilat'), false);
   assert.ok(enText.includes(`Player #${sitiTag}`));
-  assert.match(enText, /Day 2 · 0\/6/);
+  assert.match(enText, /Day 2 · 0\/8/);
   assert.match(enText, /Highest Mark/);
 
   // 5. Mobile 390x844 full-sheet modal check (no overflow, >= 44px touch targets)

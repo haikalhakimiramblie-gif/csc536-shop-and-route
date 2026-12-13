@@ -46,6 +46,7 @@ export async function makeTown({ THREE: T, load, nodes, edges, map = null, onNod
   function disposeMapGroup() {
     mapGroup.traverse(obj => {
       if (obj.geometry && !sharedGeos.has(obj.geometry)) obj.geometry.dispose();
+      if (obj.isInstancedMesh) obj.dispose();
       if (obj.isSprite && obj.material) {
         obj.material.map?.dispose();
         obj.material.dispose();

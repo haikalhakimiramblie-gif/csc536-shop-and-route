@@ -228,7 +228,20 @@ try {
   // Complete route & drive -> verifies phase transition resets scrollTop to 0
   for (const n of s1.map.optimal.path.slice(1)) await clickAct('node-' + n);
   await clickAct('drive');
-  await until(() => js(`document.querySelector('#panel')?.dataset.phase === 'tree'`), 'tree phase after drive', 90000);
+  await until(() => js(`document.querySelector('#panel')?.dataset.phase === 'graphAudit'`), 'graphAudit phase after drive', 90000);
+  assert.equal(await getOrderScroll(), 0, 'Phase transition to graphAudit must reset scrollTop to 0');
+  await js(`(()=>{const exp=${JSON.stringify(s1.auditPuzzle.expected)};for(const [k,v] of Object.entries(exp)){const el=document.querySelector('[data-audit-ans="'+k+'"]');el.value=String(v);el.dispatchEvent(new Event('input',{bubbles:true}))}})()`);
+  await clickAct('check-audit');
+  await until(() => js(`document.querySelector('#panel')?.dataset.phase === 'subgraph'`), 'subgraph phase after graphAudit', 15000);
+  const sgScroll0 = await setOrderScroll(90);
+  await clickAct('sg-edge-0');
+  if (sgScroll0.top > 0) {
+    assert.ok(Math.abs((await getOrderScroll()) - sgScroll0.top) <= 2, 'Subgraph edge toggle jumped scrollTop');
+  }
+  await clickAct('sg-edge-0');
+  for (const i of s1.subgraphPuzzle.expectedIds) await clickAct('sg-edge-' + i);
+  await clickAct('check-subgraph');
+  await until(() => js(`document.querySelector('#panel')?.dataset.phase === 'tree'`), 'tree phase after subgraph', 15000);
   assert.equal(await getOrderScroll(), 0, 'Phase transition to tree must reset scrollTop to 0');
 
   // Stage 04: Tree edge toggle preserves scrollTop

@@ -25,7 +25,7 @@ export function themeButtonLabel(theme, lang = 'bm') {
 }
 
 export function metaThemeColor(theme) {
-  return theme === 'dark' ? '#0D1218' : '#f66d33';
+  return theme === 'dark' ? '#141210' : '#f66d33';
 }
 
 export function panelToggleLabel(collapsed, lang = 'bm') {

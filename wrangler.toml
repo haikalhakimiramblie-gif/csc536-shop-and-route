@@ -2,16 +2,6 @@ name = "shop-and-route"
 compatibility_date = "2026-12-09"
 pages_build_output_dir = "dist"
 
-[observability]
-enabled = true
-head_sampling_rate = 1
-
-[observability.logs]
-enabled = true
-
-[observability.traces]
-enabled = true
-
 [[d1_databases]]
 binding = "DB"
 database_name = "shop-route-leaderboard"

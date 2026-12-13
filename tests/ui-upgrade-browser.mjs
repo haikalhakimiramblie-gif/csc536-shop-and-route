@@ -110,19 +110,43 @@ try {
   }
   await js(`document.querySelector('#theme-toggle').click()`);
   await delay(150);
-  const darkMenu = await js(`({
-    theme: document.documentElement.dataset.theme,
-    meta: document.querySelector('meta[name="theme-color"]').content,
-    stored: localStorage.getItem('shop-route-theme'),
-    worldTheme: window.shopRouteScene().theme,
-    bgCanvas: getComputedStyle(document.body).backgroundColor
-  })`);
+  const darkMenu = await js(`(()=>{
+    const cs = getComputedStyle(document.documentElement);
+    return {
+      theme: document.documentElement.dataset.theme,
+      meta: document.querySelector('meta[name="theme-color"]').content,
+      stored: localStorage.getItem('shop-route-theme'),
+      worldTheme: window.shopRouteScene().theme,
+      bgCanvas: getComputedStyle(document.body).backgroundColor,
+      accentTeal: cs.getPropertyValue('--accent-teal').trim().toLowerCase(),
+      accentTealText: cs.getPropertyValue('--accent-teal-text').trim().toLowerCase(),
+      accentPrimary: cs.getPropertyValue('--accent-primary').trim().toLowerCase(),
+      themeBtnBg: getComputedStyle(document.querySelector('#theme-toggle')).backgroundColor,
+      langSwitchVisible: !document.querySelector('#home-lang-switch').hidden && document.querySelector('#home-lang-switch').getBoundingClientRect().height >= 44
+    };
+  })()`);
   assert.equal(darkMenu.theme, 'dark');
-  assert.equal(darkMenu.meta, '#0D1218');
+  assert.equal(darkMenu.meta, '#141210');
   assert.equal(darkMenu.stored, 'dark');
   assert.equal(darkMenu.worldTheme, 'dark');
-  assert.equal(darkMenu.bgCanvas, 'rgb(13, 18, 24)');
+  assert.equal(darkMenu.bgCanvas, 'rgb(20, 18, 16)');
+  assert.equal(darkMenu.accentTeal, '#226b59');
+  assert.equal(darkMenu.accentTealText, '#63c5a9');
+  assert.equal(darkMenu.accentPrimary, '#bd5322');
+  assert.equal(darkMenu.themeBtnBg, 'rgb(38, 34, 31)');
+  assert.equal(darkMenu.langSwitchVisible, true, 'BM/EN switcher must be visible on Main Menu');
   await shot('01-desktop-dark-menu');
+
+  // Verify Main Menu BM/EN language switcher toggles immediately, persists across reload, and hides in-game
+  await js(`document.querySelector('#home-lang-en').click()`);
+  assert.equal(await js(`document.querySelector('#home-title').textContent`), 'Main menu');
+  assert.equal(await js(`localStorage.getItem('shop-route-lang')`), 'en');
+  await call('Page.reload', {});
+  await until(() => js('window.shopRouteScene?.().meshes > 0 && !!window.shopRouteTheme'), 'reload after EN switch', 120000);
+  assert.equal(await js(`document.querySelector('#home-title').textContent`), 'Main menu');
+  assert.equal(await js(`document.querySelector('#home-lang-en').getAttribute('aria-pressed')`), 'true');
+  await js(`document.querySelector('#home-lang-bm').click()`);
+  assert.equal(await js(`document.querySelector('#home-title').textContent`), 'Menu utama');
 
   // 2. Start shift -> Desktop Dark Mode Right Drawer Expanded, sticky head/foot, no h2 outline
   await js(`document.querySelector('#start-shift').click()`);
@@ -133,12 +157,14 @@ try {
     panelW: document.querySelector('#panel').getBoundingClientRect().width,
     panelToggleVisible: getComputedStyle(document.querySelector('#panel-toggle')).display,
     h2OutlineStyle: getComputedStyle(document.querySelector('#panel h2')).outlineStyle,
-    h2FocusVisible: document.querySelector('#panel h2').matches(':focus-visible')
+    h2FocusVisible: document.querySelector('#panel h2').matches(':focus-visible'),
+    homeLangHidden: document.querySelector('#home-lang-switch').hidden && document.querySelector('#home-lang-switch').getBoundingClientRect().height === 0
   })`);
   assert.ok(darkShift.panelW >= 430, `Right panel width must be >= 430px, got ${darkShift.panelW}`);
   assert.ok(darkShift.headH > 30 && darkShift.footH > 30, 'Sticky head and foot must render');
   assert.notEqual(darkShift.panelToggleVisible, 'none');
   assert.equal(darkShift.h2OutlineStyle, 'none', 'Programmatic h2 focus must not display outline box');
+  assert.equal(darkShift.homeLangHidden, true, 'Main Menu language switcher must stay hidden during active gameplay');
   await shot('02-desktop-dark-shift-expanded');
 
   // 3. Collapse Right Panel via ']' shortcut & verify Full-Screen 3D canvas expansion + expand back
@@ -233,7 +259,13 @@ try {
   if (await js(`window.shopRouteShift().path.length > 1`)) await clickAct('undo');
   for (const n of day1.map.optimal.path.slice(1)) await clickAct('node-' + n);
   await clickAct('drive');
-  await until(() => js(`document.querySelector('#panel')?.dataset.phase === 'tree'`), 'tree phase after drive', 90000);
+  await until(() => js(`document.querySelector('#panel')?.dataset.phase === 'graphAudit'`), 'graphAudit phase after drive', 90000);
+  await js(`(()=>{const exp=${JSON.stringify(day1.auditPuzzle.expected)};for(const [k,v] of Object.entries(exp)){const el=document.querySelector('[data-audit-ans="'+k+'"]');el.value=String(v);el.dispatchEvent(new Event('input',{bubbles:true}))}})()`);
+  await clickAct('check-audit');
+  await until(() => js(`document.querySelector('#panel')?.dataset.phase === 'subgraph'`), 'subgraph phase', 15000);
+  for (const i of day1.subgraphPuzzle.expectedIds) await clickAct('sg-edge-' + i);
+  await clickAct('check-subgraph');
+  await until(() => js(`document.querySelector('#panel')?.dataset.phase === 'tree'`), 'tree phase after subgraph', 15000);
   for (const edgeIdx of findSpanningTree(day1.map)) await clickAct('edge-' + edgeIdx);
   await clickAct('tree');
   await clickAct('book-correct');

@@ -41,10 +41,17 @@ export function createAudioController({
 
   const t = (en, bm) => (language() === 'en' ? en : bm);
 
-  const bgm = new Audio(bgmUrl);
+  const bgm = new Audio();
   bgm.loop = true;
-  bgm.preload = 'metadata';
+  bgm.preload = 'none';
   bgm.volume = effectiveMusicVolume(settings);
+  let bgmAttached = false;
+
+  function ensureBgmSource() {
+    if (bgmAttached) return;
+    bgmAttached = true;
+    bgm.src = bgmUrl;
+  }
 
   const dlg = document.createElement('dialog');
   dlg.id = 'audio-dialog';
@@ -86,6 +93,7 @@ export function createAudioController({
     if (mv === 0 || document.hidden) {
       if (!bgm.paused) bgm.pause();
     } else if (unlocked && bgm.paused) {
+      ensureBgmSource();
       bgm.play()?.catch(() => {});
     }
     paintButton();
@@ -103,6 +111,7 @@ export function createAudioController({
     unlocked = true;
     ensureContext();
     if (!document.hidden && effectiveMusicVolume(settings) > 0 && bgm.paused) {
+      ensureBgmSource();
       bgm.play()?.catch(() => {});
     }
   }
@@ -454,7 +463,8 @@ export function createAudioController({
         musicPlaying: !bgm.paused,
         vanRunning: Boolean(vanNodes),
         lastSfx,
-        bgmSrc: bgm.getAttribute('src')
+        bgmSrc: bgmUrl,
+        bgmLoaded: bgmAttached
       };
     }
   };

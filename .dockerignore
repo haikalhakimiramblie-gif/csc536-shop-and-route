@@ -15,3 +15,7 @@ functions
 wrangler.toml
 node_modules
 tests
+.github
+.wrangler
+tools
+anti-slop

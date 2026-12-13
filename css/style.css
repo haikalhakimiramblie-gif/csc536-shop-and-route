@@ -26,6 +26,7 @@
   --accent-teal: #17594A;
   --accent-teal-soft: #E0EFE8;
   --accent-teal-ink: #FFFDF8;
+  --accent-teal-text: #17594A;
   --accent-success: #15803D;
   --accent-success-bg: #E1F2E6;
   --accent-danger: #B42318;
@@ -86,71 +87,72 @@
 
 html[data-theme="dark"] {
   color-scheme: dark;
-  --bg-canvas: #0D1218;
-  --bg-surface: #151C24;
-  --bg-elevated: #1D2733;
-  --bg-subtle: #111820;
-  --bg-stage: #131A22;
-  --ink-primary: #F4F1EA;
-  --ink-secondary: #D4DCE4;
-  --ink-muted: #9FB0C0;
-  --border-strong: #2E3D4F;
-  --border-subtle: #222E3C;
-  --border-dashed: #324357;
-  --shadow-color: rgba(0, 0, 0, 0.42);
-  --shadow-hard: rgba(0, 0, 0, 0.58);
-  --header-bg: #151C24;
-  --header-ink: #F4F1EA;
-  --header-border: #2E3D4F;
-  --accent-primary: #F97316;
-  --accent-primary-hover: #FB8532;
-  --accent-primary-ink: #0D1218;
-  --accent-teal: #2DD4BF;
-  --accent-teal-soft: rgba(45, 212, 191, 0.14);
-  --accent-teal-ink: #081519;
-  --accent-success: #34D399;
-  --accent-success-bg: rgba(52, 211, 153, 0.14);
-  --accent-danger: #F87171;
-  --accent-danger-bg: rgba(248, 113, 113, 0.15);
-  --accent-danger-ink: #FECACA;
-  --focus-ring: #2DD4BF;
-  --backdrop: rgba(6, 10, 15, 0.74);
-  --btn-bg: #1D2733;
-  --btn-hover-bg: #253242;
-  --btn-disabled-bg: #121922;
-  --btn-disabled-ink: #66788A;
-  --menu-btn-bg: #1D2733;
-  --step-bg: #1D2733;
-  --step-ink: #9FB0C0;
-  --step-done-bg: rgba(52, 211, 153, 0.16);
-  --step-done-ink: #6EE7B7;
-  --step-done-border: rgba(52, 211, 153, 0.35);
-  --strip-bg: #111820;
+  --bg-canvas: #141210;
+  --bg-surface: #1C1917;
+  --bg-elevated: #26221F;
+  --bg-subtle: #181513;
+  --bg-stage: #1A1815;
+  --ink-primary: #F2ECE1;
+  --ink-secondary: #CFC7B8;
+  --ink-muted: #9C9486;
+  --border-strong: #3F3832;
+  --border-subtle: #2E2924;
+  --border-dashed: #4A423A;
+  --shadow-color: rgba(0, 0, 0, 0.44);
+  --shadow-hard: rgba(0, 0, 0, 0.62);
+  --header-bg: #1C1917;
+  --header-ink: #F2ECE1;
+  --header-border: #3F3832;
+  --accent-primary: #BD5322;
+  --accent-primary-hover: #CF612E;
+  --accent-primary-ink: #FFFDF8;
+  --accent-teal: #226B59;
+  --accent-teal-soft: rgba(47, 143, 118, 0.20);
+  --accent-teal-ink: #F5F2EA;
+  --accent-teal-text: #63C5A9;
+  --accent-success: #34B37E;
+  --accent-success-bg: rgba(52, 179, 126, 0.16);
+  --accent-danger: #E05A4F;
+  --accent-danger-bg: rgba(224, 90, 79, 0.16);
+  --accent-danger-ink: #FAD2CE;
+  --focus-ring: #63C5A9;
+  --backdrop: rgba(12, 10, 8, 0.76);
+  --btn-bg: #26221F;
+  --btn-hover-bg: #312C28;
+  --btn-disabled-bg: #181513;
+  --btn-disabled-ink: #787066;
+  --menu-btn-bg: #26221F;
+  --step-bg: #26221F;
+  --step-ink: #CFC7B8;
+  --step-done-bg: rgba(52, 179, 126, 0.18);
+  --step-done-ink: #7DD8B0;
+  --step-done-border: rgba(52, 179, 126, 0.40);
+  --strip-bg: #181513;
 
-  --map-bg: #111820;
-  --map-road: #47596B;
-  --map-glow: #34D399;
-  --map-glow-shadow: rgba(52, 211, 153, 0.55);
-  --map-pill-bg: #1D2733;
-  --map-pill-stroke: #3B4E63;
-  --map-km-ink: #E2E8F0;
-  --map-arrow-fill: #FBBF24;
-  --map-arrow-stroke: #0D1218;
-  --map-node-fill: #1A4E4B;
-  --map-node-stroke: #2DD4BF;
-  --map-node-ink: #F4F1EA;
-  --map-node-start-fill: #F97316;
-  --map-node-start-ink: #0D1218;
-  --map-node-end-fill: #DC2626;
-  --map-node-active-stroke: #34D399;
+  --map-bg: #181614;
+  --map-road: #4A453F;
+  --map-glow: #34B37E;
+  --map-glow-shadow: rgba(52, 179, 126, 0.48);
+  --map-pill-bg: #282420;
+  --map-pill-stroke: #4A423A;
+  --map-km-ink: #EAE3D5;
+  --map-arrow-fill: #E6B85C;
+  --map-arrow-stroke: #141210;
+  --map-node-fill: #1F6655;
+  --map-node-stroke: #63C5A9;
+  --map-node-ink: #F5F2EA;
+  --map-node-start-fill: #D96B38;
+  --map-node-start-ink: #16110D;
+  --map-node-end-fill: #C24138;
+  --map-node-active-stroke: #34B37E;
 
-  --ad-ink: #2DD4BF;
-  --ad-paper: #111820;
-  --ad-text: #F4F1EA;
-  --ad-border: #384B61;
-  --ad-selected: #F97316;
-  --ad-closed: #7D8E9E;
-  --ad-tree: #60A5FA;
+  --ad-ink: #63C5A9;
+  --ad-paper: #181614;
+  --ad-text: #F2ECE1;
+  --ad-border: #4A423A;
+  --ad-selected: #D96B38;
+  --ad-closed: #8C8278;
+  --ad-tree: #6FA8DC;
 }
 
 body {
@@ -291,7 +293,7 @@ header :focus-visible {
 }
 
 .strip .active {
-  color: var(--accent-teal);
+  color: var(--accent-teal-text);
   font-weight: 800;
 }
 
@@ -569,7 +571,7 @@ summary {
   min-height: 44px;
   padding: 0.55rem 0;
   font-weight: 650;
-  color: var(--accent-teal);
+  color: var(--accent-teal-text);
 }
 
 footer {

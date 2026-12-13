@@ -210,7 +210,13 @@ try{
   assert.equal(fullRouteState.glows,day1.map.optimal.path.length-1);
   await shot('02-route');
   await click('drive');
-  await until(async()=>await phase()==='tree',90000);
+  await until(async()=>await phase()==='graphAudit',90000);
+  await js(`(()=>{const exp=${JSON.stringify(day1.auditPuzzle.expected)};for(const [k,v] of Object.entries(exp)){const el=document.querySelector('[data-audit-ans="'+k+'"]');el.value=String(v);el.dispatchEvent(new Event('input',{bubbles:true}))}})()`);
+  await click('check-audit');
+  assert.equal(await phase(),'subgraph');
+  for(const i of day1.subgraphPuzzle.expectedIds)await click('sg-edge-'+i);
+  await click('check-subgraph');
+  assert.equal(await phase(),'tree');
 
   for(const i of findSpanningTree(day1.map))await click('edge-'+i);
   await click('tree');

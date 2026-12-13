@@ -25,8 +25,8 @@ test('makeAnonTag produces deterministic 4-char uppercase hex/alnum code and for
   assert.notEqual(tagA1, tagB);
   assert.equal(formatAnonName(tagA1, 'bm'), `Pemain #${tagA1}`);
   assert.equal(formatAnonName(tagA1, 'en'), `Player #${tagA1}`);
-  assert.match(formatLevelBadge(2, 4, 'bm'), /^Hari 2 · 4\/6$/);
-  assert.match(formatLevelBadge(2, 4, 'en'), /^Day 2 · 4\/6$/);
+  assert.match(formatLevelBadge(2, 4, 'bm'), /^Hari 2 · 4\/8$/);
+  assert.match(formatLevelBadge(2, 4, 'en'), /^Day 2 · 4\/8$/);
 });
 
 test('validateSubmission enforces strict guest guard, nickname regex, bounds, and score cap', () => {
@@ -67,7 +67,7 @@ test('validateSubmission enforces strict guest guard, nickname regex, bounds, an
   const badStageLow = validateSubmission({ bestScore: 1000, highestDay: 1, highestStage: -1, bestAccuracy: 80 }, session);
   assert.equal(badStageLow.ok, false);
 
-  const badStageHigh = validateSubmission({ bestScore: 1000, highestDay: 1, highestStage: 7, bestAccuracy: 80 }, session);
+  const badStageHigh = validateSubmission({ bestScore: 1000, highestDay: 1, highestStage: 9, bestAccuracy: 80 }, session);
   assert.equal(badStageHigh.ok, false);
 
   const badAccLow = validateSubmission({ bestScore: 1000, highestDay: 1, highestStage: 1, bestAccuracy: -1 }, session);
@@ -76,7 +76,7 @@ test('validateSubmission enforces strict guest guard, nickname regex, bounds, an
   const badAccHigh = validateSubmission({ bestScore: 1000, highestDay: 1, highestStage: 1, bestAccuracy: 101 }, session);
   assert.equal(badAccHigh.ok, false);
 
-  const overCap = validateSubmission({ bestScore: 6001, highestDay: 1, highestStage: 6, bestAccuracy: 100 }, session);
+  const overCap = validateSubmission({ bestScore: 8001, highestDay: 1, highestStage: 8, bestAccuracy: 100 }, session);
   assert.equal(overCap.ok, false);
   assert.equal(overCap.code, 'SCORE_CAP_EXCEEDED');
 
@@ -230,11 +230,13 @@ test('extractShiftProgress maps phases and stages accurately', () => {
   assert.equal(extractShiftProgress({ day: 1, phase: 'goal', book: 0 }, { earnedScoreVal: 0, accuracyVal: null }).highestStage, 0);
   assert.equal(extractShiftProgress({ day: 1, phase: 'order', book: 0 }, { earnedScoreVal: 1000, accuracyVal: 100 }).highestStage, 1);
   assert.equal(extractShiftProgress({ day: 1, phase: 'route', book: 0 }, { earnedScoreVal: 2000, accuracyVal: 100 }).highestStage, 2);
-  assert.equal(extractShiftProgress({ day: 1, phase: 'tree', book: 0 }, { earnedScoreVal: 3000, accuracyVal: 100 }).highestStage, 3);
-  assert.equal(extractShiftProgress({ day: 1, phase: 'ledger', book: 0 }, { earnedScoreVal: 4000, accuracyVal: 90 }).highestStage, 4);
-  assert.equal(extractShiftProgress({ day: 1, phase: 'ledger', book: 1 }, { earnedScoreVal: 5000, accuracyVal: 90 }).highestStage, 5);
-  assert.equal(extractShiftProgress({ day: 1, phase: 'result', book: 1 }, { earnedScoreVal: 6000, accuracyVal: 100, shiftPassed: true }).highestStage, 6);
-  assert.equal(extractShiftProgress({ day: 1, phase: 'result', book: 1 }, { earnedScoreVal: 3200, accuracyVal: 60, shiftPassed: false }).highestStage, 5);
+  assert.equal(extractShiftProgress({ day: 1, phase: 'graphAudit', book: 0 }, { earnedScoreVal: 3000, accuracyVal: 100 }).highestStage, 3);
+  assert.equal(extractShiftProgress({ day: 1, phase: 'subgraph', book: 0 }, { earnedScoreVal: 4000, accuracyVal: 100 }).highestStage, 4);
+  assert.equal(extractShiftProgress({ day: 1, phase: 'tree', book: 0 }, { earnedScoreVal: 5000, accuracyVal: 100 }).highestStage, 5);
+  assert.equal(extractShiftProgress({ day: 1, phase: 'ledger', book: 0 }, { earnedScoreVal: 6000, accuracyVal: 90 }).highestStage, 6);
+  assert.equal(extractShiftProgress({ day: 1, phase: 'ledger', book: 1 }, { earnedScoreVal: 7000, accuracyVal: 90 }).highestStage, 7);
+  assert.equal(extractShiftProgress({ day: 1, phase: 'result', book: 1 }, { earnedScoreVal: 8000, accuracyVal: 100, shiftPassed: true }).highestStage, 8);
+  assert.equal(extractShiftProgress({ day: 1, phase: 'result', book: 1 }, { earnedScoreVal: 5200, accuracyVal: 60, shiftPassed: false }).highestStage, 7);
 });
 
 function memStorage() {
@@ -331,70 +333,96 @@ test('createLeaderboardClient uses remote API online and falls back cleanly if n
 
 function mockD1() {
   const table = new Map();
+  const projectPublic = r => ({
+    player_id: r.player_id,
+    display_name: Number(r.show_name) === 1 ? r.display_name : null,
+    anon_tag: r.anon_tag,
+    show_name: r.show_name,
+    best_score: r.best_score,
+    highest_day: r.highest_day,
+    highest_stage: r.highest_stage,
+    best_accuracy: r.best_accuracy,
+    achieved_at: r.achieved_at
+  });
+  const cmp = (board, a, b) => board === 'level'
+    ? ((b.highest_day - a.highest_day) || (b.highest_stage - a.highest_stage) || (b.best_score - a.best_score) || (b.best_accuracy - a.best_accuracy) || a.achieved_at.localeCompare(b.achieved_at) || a.player_id.localeCompare(b.player_id))
+    : ((b.best_score - a.best_score) || (b.highest_day - a.highest_day) || (b.highest_stage - a.highest_stage) || (b.best_accuracy - a.best_accuracy) || a.achieved_at.localeCompare(b.achieved_at) || a.player_id.localeCompare(b.player_id));
+
   return {
     table,
+    async batch(stmts) {
+      const out = [];
+      for (const st of stmts) {
+        if (st._isCount) out.push({ results: [await st.first()] });
+        else if (st._isById) { const row = await st.first(); out.push({ results: row ? [row] : [] }); }
+        else out.push(await st.all());
+      }
+      return out;
+    },
     prepare(sql) {
       const normalized = sql.replace(/\s+/g, ' ').trim();
-      return {
-        bind(...args) {
-          return {
-            async first() {
-              if (normalized.startsWith('SELECT * FROM leaderboard_entries WHERE player_id = ?')) {
-                return table.get(args[0]) || null;
-              }
-              return null;
-            },
-            async run() {
-              if (normalized.startsWith('INSERT INTO leaderboard_entries')) {
-                const [player_id, display_name, anon_tag, show_name, best_score, highest_day, highest_stage, best_accuracy, auth_hash, updated_at, achieved_at] = args;
-                table.set(player_id, {
-                  player_id,
-                  display_name,
-                  anon_tag,
-                  show_name,
-                  best_score,
-                  highest_day,
-                  highest_stage,
-                  best_accuracy,
-                  auth_hash,
-                  updated_at,
-                  achieved_at
-                });
-                return { success: true };
-              }
-              if (normalized.startsWith('UPDATE leaderboard_entries SET show_name = ?, updated_at = ? WHERE player_id = ?')) {
-                const [show_name, updated_at, player_id] = args;
-                const row = table.get(player_id);
-                if (row) {
-                  row.show_name = show_name;
-                  row.updated_at = updated_at;
-                }
-                return { success: true };
-              }
-              return { success: true };
-            }
-          };
+      const makeExec = (args = []) => ({
+        _isCount: normalized.startsWith('SELECT COUNT(*) AS total'),
+        _isById: normalized.includes('WHERE player_id = ?'),
+        async first() {
+          if (normalized.startsWith('SELECT COUNT(*) AS total FROM leaderboard_entries')) {
+            return { total: table.size };
+          }
+          if (normalized.startsWith('SELECT COUNT(*) + 1 AS rank FROM leaderboard_entries')) {
+            const isLevel = normalized.includes('WHERE highest_day > ?');
+            const board = isLevel ? 'level' : 'mark';
+            const pid = args[args.length - 1];
+            const target = table.get(pid);
+            if (!target) return { rank: 1 };
+            const sorted = Array.from(table.values()).sort((a, b) => cmp(board, a, b));
+            return { rank: sorted.findIndex(r => r.player_id === pid) + 1 };
+          }
+          if (normalized.includes('WHERE player_id = ?')) {
+            const row = table.get(args[0]) || null;
+            if (!row) return null;
+            return normalized.startsWith('SELECT * FROM') ? row : projectPublic(row);
+          }
+          return null;
         },
         async all() {
           const isLevel = normalized.includes('ORDER BY highest_day DESC');
-          const rows = Array.from(table.values());
-          rows.sort((a, b) => isLevel
-            ? ((b.highest_day - a.highest_day) || (b.highest_stage - a.highest_stage) || (b.best_score - a.best_score) || (b.best_accuracy - a.best_accuracy) || a.achieved_at.localeCompare(b.achieved_at))
-            : ((b.best_score - a.best_score) || (b.highest_day - a.highest_day) || (b.highest_stage - a.highest_stage) || (b.best_accuracy - a.best_accuracy) || a.achieved_at.localeCompare(b.achieved_at))
-          );
-          const results = rows.map(r => ({
-            player_id: r.player_id,
-            display_name: Number(r.show_name) === 1 ? r.display_name : null,
-            anon_tag: r.anon_tag,
-            show_name: r.show_name,
-            best_score: r.best_score,
-            highest_day: r.highest_day,
-            highest_stage: r.highest_stage,
-            best_accuracy: r.best_accuracy,
-            achieved_at: r.achieved_at
-          }));
-          return { results };
+          const rows = Array.from(table.values()).sort((a, b) => cmp(isLevel ? 'level' : 'mark', a, b));
+          const limit = args.length ? Number(args[0]) : rows.length;
+          return { results: rows.slice(0, limit).map(projectPublic) };
+        },
+        async run() {
+          if (normalized.startsWith('INSERT INTO leaderboard_entries')) {
+            const [player_id, display_name, anon_tag, show_name, best_score, highest_day, highest_stage, best_accuracy, auth_hash, updated_at, achieved_at] = args;
+            table.set(player_id, {
+              player_id,
+              display_name,
+              anon_tag,
+              show_name,
+              best_score,
+              highest_day,
+              highest_stage,
+              best_accuracy,
+              auth_hash,
+              updated_at,
+              achieved_at
+            });
+            return { success: true };
+          }
+          if (normalized.startsWith('UPDATE leaderboard_entries SET show_name = ?, updated_at = ? WHERE player_id = ?')) {
+            const [show_name, updated_at, player_id] = args;
+            const row = table.get(player_id);
+            if (row) {
+              row.show_name = show_name;
+              row.updated_at = updated_at;
+            }
+            return { success: true };
+          }
+          return { success: true };
         }
+      });
+      return {
+        ...makeExec(),
+        bind: (...args) => makeExec(args)
       };
     }
   };
@@ -482,4 +510,44 @@ test('Cloudflare Pages Function handlers enforce auth, guest block, privacy mask
   assert.equal(patchRes.status, 200);
   const patchData = await patchRes.json();
   assert.equal(patchData.entry.publicName, 'Siti');
+
+  // Indexed LIMIT GET still computes exact requester rank outside top N
+  const limitMark = await onRequestGet({
+    request: new Request('https://example.pages.dev/api/leaderboard?board=mark&lang=en&limit=1&playerId=siti'),
+    env: { DB }
+  });
+  assert.equal(limitMark.status, 200);
+  const limitData = await limitMark.json();
+  assert.equal(limitData.totalPlayers, 2);
+  assert.equal(limitData.rows.length, 1);
+  assert.equal(limitData.rows[0].publicName, 'Ali');
+  assert.equal(limitData.me.rank, 2);
+  assert.equal(limitData.me.publicName, 'Siti');
+
+  // Oversized body rejected with HTTP 413
+  const bigPost = await onRequestPost({
+    request: new Request('https://example.pages.dev/api/leaderboard/submit', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ playerId: 'ali', displayName: 'Ali', pad: 'x'.repeat(5000) })
+    }),
+    env: { DB }
+  });
+  assert.equal(bigPost.status, 413);
+});
+
+test('extractShiftProgress prevents failed-shift marks from inflating leaderboard bestScore', () => {
+  const failedDay1 = extractShiftProgress(
+    { day: 1, phase: 'result', book: 1, carriedScore: 0 },
+    { earnedScoreVal: 0, accuracyVal: 55, shiftPassed: false }
+  );
+  assert.deepEqual(failedDay1, { bestScore: 0, highestDay: 1, highestStage: 7, bestAccuracy: 55 });
+
+  const failedDay2 = extractShiftProgress(
+    { day: 2, phase: 'result', book: 1, carriedScore: 7200 },
+    { earnedScoreVal: 12000, accuracyVal: 60, shiftPassed: false }
+  );
+  assert.equal(failedDay2.bestScore, 7200);
+  assert.equal(failedDay2.highestDay, 2);
+  assert.equal(failedDay2.highestStage, 7);
 });

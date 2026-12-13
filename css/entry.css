@@ -62,7 +62,7 @@ html[data-theme="dark"] #home-scene::after {
   content: '';
   position: absolute;
   inset: 0;
-  background: rgba(13, 18, 24, 0.28);
+  background: rgba(20, 18, 16, 0.34);
   pointer-events: none;
 }
 
@@ -96,17 +96,59 @@ html[data-theme="dark"] #home-scene::after {
   box-shadow: 0 18px 42px var(--shadow-hard);
 }
 
+.home-lang-switch {
+  display: inline-grid;
+  grid-template-columns: repeat(2, minmax(68px, 1fr));
+  gap: 4px;
+  padding: 4px;
+  margin: 0 auto 14px;
+  border: 2px solid var(--border-strong);
+  border-radius: 12px;
+  background: var(--bg-subtle);
+}
+
+.home-lang-switch button {
+  min-height: 44px;
+  min-width: 68px;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-weight: 800;
+  font-size: 0.92rem;
+  letter-spacing: 0.03em;
+  box-shadow: none;
+}
+
+.home-lang-switch button:hover:not(:disabled) {
+  background: var(--btn-hover-bg);
+  color: var(--ink-primary);
+  transform: none;
+  box-shadow: none;
+}
+
+.home-lang-switch button[aria-pressed="true"] {
+  background: var(--accent-teal);
+  color: var(--accent-teal-ink);
+}
+
+.home-lang-switch button:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
 .menu-board h2,
 .entry-grid h2 {
   font: 900 clamp(38px, 4.2vw, 56px) / 1.1 'Segoe UI', system-ui, -apple-system, sans-serif;
   letter-spacing: -0.025em;
-  color: var(--accent-teal);
+  color: var(--accent-teal-text);
   margin: 0;
 }
 
 .menu-board h2 {
   padding-bottom: 18px;
-  border-bottom: 2px solid var(--accent-teal);
+  border-bottom: 2px solid var(--accent-teal-text);
 }
 
 .menu-stack {
@@ -162,7 +204,7 @@ html[data-theme="dark"] #home-scene::after {
 
 #account-note:not(:empty) {
   margin-top: 10px;
-  color: var(--accent-teal);
+  color: var(--accent-teal-text);
 }
 
 #account-note:empty {
@@ -194,7 +236,7 @@ html[data-theme="dark"] #home-scene::after {
 .player-label {
   font-size: 0.78rem;
   font-weight: 700;
-  color: var(--accent-teal);
+  color: var(--accent-teal-text);
 }
 
 .player-status strong {
@@ -270,7 +312,7 @@ html[data-theme="dark"] #home-scene::after {
 }
 
 .entry-grid label {
-  color: var(--accent-teal);
+  color: var(--accent-teal-text);
   font-weight: 650;
   margin-top: 18px;
 }
@@ -317,7 +359,7 @@ html[data-theme="dark"] #home-scene::after {
 
 .entry-grid figcaption {
   background: transparent;
-  color: var(--accent-teal);
+  color: var(--accent-teal-text);
   border: 0;
   display: flex;
   justify-content: space-between;
@@ -327,7 +369,7 @@ html[data-theme="dark"] #home-scene::after {
 
 .entry-grid figcaption strong {
   font: 700 clamp(18px, 2vw, 26px) 'Segoe UI', system-ui, sans-serif;
-  color: var(--accent-teal);
+  color: var(--accent-teal-text);
 }
 
 .entry-grid figcaption span {

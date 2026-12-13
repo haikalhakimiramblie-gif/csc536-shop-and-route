@@ -32,7 +32,7 @@ header :focus-visible {
 
 .home-copy h2 {
   max-width: 13ch;
-  color: var(--accent-teal);
+  color: var(--accent-teal-text);
   font: 900 clamp(2.8rem, 5.5vw, 6rem) / 0.98 Impact, 'Arial Narrow', sans-serif;
   letter-spacing: -0.025em;
 }

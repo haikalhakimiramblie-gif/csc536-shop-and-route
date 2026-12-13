@@ -33,11 +33,22 @@ summary {
 
 .view-mode-btn[aria-pressed="true"],
 .audio-btn[aria-pressed="true"],
-.theme-toggle-btn[aria-pressed="true"],
 .game-menu-btn[aria-expanded="true"] {
   background: var(--accent-teal);
   color: var(--accent-teal-ink);
   border-color: var(--border-strong);
+}
+
+.theme-toggle-btn[aria-pressed="true"] {
+  background: var(--btn-bg);
+  color: var(--ink-primary);
+  border-color: var(--border-strong);
+}
+
+.theme-toggle-btn:hover:not(:disabled),
+.game-menu-btn:hover:not(:disabled) {
+  background: var(--btn-hover-bg);
+  border-color: var(--accent-teal-text);
 }
 
 /* Audio Settings Controls */
@@ -92,7 +103,7 @@ summary {
   align-items: baseline;
   gap: 8px;
   font-weight: 700;
-  color: var(--accent-teal);
+  color: var(--accent-teal-text);
 }
 
 .audio-row-head strong {
@@ -1272,7 +1283,7 @@ html[data-layout="mobile"] body.at-menu > header .mast nav {
 .settings-section h3 {
   margin: 0 0 10px;
   font-size: 1rem;
-  color: var(--accent-teal);
+  color: var(--accent-teal-text);
 }
 
 .settings-row-grid {
@@ -1380,7 +1391,7 @@ html[data-layout="mobile"] .settings-item button {
   padding: 4px 12px;
   border-radius: 999px;
   background: var(--accent-teal-soft);
-  color: var(--accent-teal);
+  color: var(--accent-teal-text);
   font-size: 0.88rem;
   font-weight: 750;
 }

@@ -2,9 +2,14 @@
   "scene": {
     "loaded": 7,
     "meshes": 202200,
+    "drawCalls": 41,
+    "geometries": 38,
+    "textures": 7,
+    "loopRunning": true,
+    "pixelRatio": 1,
     "scene": "shop",
     "phase": "goal",
-    "skin": "lembah",
+    "skin": "pekan",
     "theme": "light",
     "zoom": 1,
     "controlsEnabled": false,
@@ -24,20 +29,20 @@
   "desktop": "1280x840",
   "mobile": "390x844",
   "day1": {
-    "totalQty": 4,
+    "totalQty": 5,
     "skin": "pantai",
+    "topology": "bridge",
+    "start": "A",
+    "end": "F",
+    "kmKey": "6-7-3-2-12-4-8-3-8"
+  },
+  "day2": {
+    "totalQty": 6,
+    "skin": "lembah",
     "topology": "pentagon",
     "start": "A",
     "end": "F",
-    "kmKey": "2-2-9-7-2-9-5-2-6"
-  },
-  "day2": {
-    "totalQty": 4,
-    "skin": "pekan",
-    "topology": "diamond",
-    "start": "A",
-    "end": "F",
-    "kmKey": "2-2-8-4-6-9-3-4-10"
+    "kmKey": "7-8-12-8-4-11-2-4-8"
   },
   "consoleErrors": [],
   "modelRequests": 21

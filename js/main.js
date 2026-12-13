@@ -1,16 +1,21 @@
-import {submit,summary,scoreStrip,marks,passed,earnedScore,markPercent,shiftMastery} from '../mjs/score.mjs?v=4';
+import {submit,summary,scoreStrip,marks,passed,earnedScore,markPercent,shiftMastery,evaluateShift,canStillPassShift,applyStageRetry,STAGE_KEYS,MAX_SHIFT_MARKS} from '../mjs/score.mjs?v=6';
 import {localProfiles} from './local-profiles.js?v=5';
-import {extractShiftProgress} from '../mjs/leaderboard.mjs?v=1';
+import {extractShiftProgress} from '../mjs/leaderboard.mjs?v=2';
 import {createLeaderboardClient} from '../mjs/leaderboard-client.mjs?v=1';
 import {createLeaderboardUi} from './leaderboard-ui.js?v=1';
 import {dispatchDesk} from './dispatch-ui.js?v=4';
 import {adaptiveDesk} from './adaptive-ui.js?v=4';
+import {createGraphGamesDesk,renderGraphGameSvg,difficultyLabel,fieldPrompt} from './graph-games-ui.js?v=1';
+import {difficultyForDay,generateDegreeAuditCase,gradeDegreeAudit,generateSubgraphCase,gradeSubgraphCase} from '../mjs/graph-games.mjs?v=1';
 import {createFieldbook,LESSONS} from './fieldbook.js?v=8';
 import {SHIFT_FRUITS,MAP_SKINS,freshSeed,generateShift,mapStep,hasEdgeBetween,mapDistance,isValidSpanningTree,compareRoute,shiftLedger} from '../mjs/shift-ai.mjs?v=4';
 import {normalizeViewMode,nextViewMode,resolveEffectiveLayout,viewModeLabel,sceneToggleLabel} from '../mjs/view-mode.mjs?v=5';
-import {createAudioController} from './audio.js?v=7';
+import {createAudioController} from './audio.js?v=8';
+import {createCalculatorUi} from './calculator-ui.js?v=1';
 import {shouldToggleGameMenuOnEscape,gameMenuButtonLabel,fullscreenLabel} from '../mjs/game-menu-state.mjs?v=6';
-import {THEME_STORAGE_KEY,normalizeTheme,nextTheme,themeButtonLabel,metaThemeColor,panelToggleLabel,shouldTogglePanelOnKey,shiftBannerCopy} from '../mjs/theme-state.mjs?v=9';
+import {THEME_STORAGE_KEY,normalizeTheme,nextTheme,themeButtonLabel,metaThemeColor,panelToggleLabel,shouldTogglePanelOnKey,shiftBannerCopy} from '../mjs/theme-state.mjs?v=10';
+import {createLoadingTracker} from '../mjs/loading-state.mjs?v=1';
+import {createLoaderUi} from './loader-ui.js?v=1';
 
 const $=s=>document.querySelector(s), panel=$('#panel');
 let lang='bm';try{lang=localStorage.getItem('shop-route-lang')==='en'?'en':'bm'}catch{}
@@ -20,20 +25,38 @@ let theme='light';try{theme=normalizeTheme(localStorage.getItem(THEME_STORAGE_KE
 let sceneCollapsed=false, panelCollapsed=false, dockTab='task', dockGuidePage=0;
 let lastRenderPhase=null, lastRenderDockTab=null, lastRenderBook=null, lastRenderLocked=false;
 const t=(en,bm)=>lang==='en'?en:bm, rm=n=>'RM '+n.toFixed(2);
-const phases=['goal','order','route','tree','ledger','result'];
+const phases=['goal','order','route','graphAudit','subgraph','tree','ledger','result'];
+
+function ensureGraphPuzzles(st){
+  const diff=difficultyForDay(st.day);
+  if(!st.auditPuzzle||st.auditPuzzle.difficulty!==diff){
+    st.auditPuzzle=generateDegreeAuditCase({map:st.map,seed:st.seed,difficulty:diff});
+  }
+  st.auditValues??={};
+  if(!st.subgraphPuzzle||st.subgraphPuzzle.difficulty!==diff){
+    st.subgraphPuzzle=generateSubgraphCase({map:st.map,seed:(st.seed+17)>>>0,difficulty:diff});
+  }
+  if(!Array.isArray(st.subgraphSelected))st.subgraphSelected=[];
+  return st;
+}
 
 function fresh(day=1,bank=0,carriedScore=0,prevShift=null){
   const shift=generateShift(freshSeed(prevShift?.seed),prevShift);
-  return {day,bank,carriedScore,seed:shift.seed,order:shift.order,map:shift.map,phase:'goal',packed:{},budgetChecked:false,path:[shift.map.start],selected:[],points:{},miss:{},attempts:{},goal:false,book:0,done:false};
+  const diff=difficultyForDay(day);
+  return {day,bank,carriedScore,seed:shift.seed,order:shift.order,map:shift.map,phase:'goal',packed:{},budgetChecked:false,path:[shift.map.start],auditPuzzle:generateDegreeAuditCase({map:shift.map,seed:shift.seed,difficulty:diff}),auditValues:{},subgraphPuzzle:generateSubgraphCase({map:shift.map,seed:(shift.seed+17)>>>0,difficulty:diff}),subgraphSelected:[],selected:[],points:{},miss:{},attempts:{},goal:false,book:0,done:false};
 }
 let atHome=true,started=false;
 let s=fresh(),world=null,loading=true,failed=false,progress=[0,7],busy=false,generation=0,feedback=null;
+const loadingTracker=createLoadingTracker();
+const loaderUi=createLoaderUi({tracker:loadingTracker,getLang:()=>lang,onContinue2d:()=>{failed=true;loading=false;render()}});
 
 function switchPlayer(saved){
   hideShiftBanner?.();
+  calculator?.close?.({restoreFocus:false,silent:true});
+  calculator?.resetShift?.();
   audio?.stopVan?.(false);
   generation++;busy=false;feedback=null;dockTab='task';
-  if(saved&&saved.order&&saved.map?.version===4&&typeof saved.packed==='object')s=saved;
+  if(saved&&saved.order&&saved.map?.version===4&&typeof saved.packed==='object')s=ensureGraphPuzzles(saved);
   else s=fresh(saved?.day||1,saved?.bank||0,saved?.carriedScore||0);
   if(!s.attempts){s.attempts={};s.partialScore=true}
   started=!!saved;atHome=true;render();
@@ -41,6 +64,8 @@ function switchPlayer(saved){
 const leaderboardClient=createLeaderboardClient();
 function syncLeaderboardProgress({shiftPassed=false}={}){
   if(!profiles?.signedIn?.())return;
+  if(s.phase==='result'&&!evaluateShift(s).shiftPassed)return;
+  if(s.phase!=='result'&&!canStillPassShift(s.points))return;
   const metrics=summary(s.attempts);
   const progress=extractShiftProgress(s,{
     earnedScoreVal:earnedScore(s),
@@ -58,7 +83,7 @@ const profiles=localProfiles({
   reset:()=>switchPlayer(null),
   onAuthChange:(sess,saved)=>{
     if(sess.signedIn&&saved){
-      const sp=saved.phase==='result'&&shiftMastery(saved.points,5).passed&&['goal','order','route','tree','cash','save'].every(k=>passed(saved.stageMarks?.[k]??1000));
+      const sp=saved.phase==='result'&&evaluateShift(saved).shiftPassed;
       syncLeaderboardProgress({shiftPassed:sp});
     }
     leaderboardUi?.refresh?.();
@@ -159,6 +184,7 @@ function applyViewMode(){
     vm.dataset.mode=viewMode;
   }
   if(fig)fig.classList.toggle('is-collapsed',nextCollapsed);
+  world?.setPaused?.(nextCollapsed);
   const ts=$('#toggle-scene');
   if(ts){
     const lbl=sceneToggleLabel(sceneCollapsed,lang);
@@ -173,7 +199,8 @@ function applyViewMode(){
 const notice=(en,bm,error=false)=>{feedback={en,bm,error}};
 const stageKey=()=>s.phase==='ledger'?(s.book?'save':'cash'):s.phase;
 function attempt(key,ok){submit(s.attempts,key,ok);s.stageErrors??={};if(!ok)s.stageErrors[key]=(s.stageErrors[key]||0)+1;s.stageMarks??={};s.stageMarks[key]=marks(s.stageErrors[key]||0);return ok}
-const mark=(key,correct)=>{if(!(key in s.points)){attempt(key,correct);if(!correct)s.miss[key]=true;else s.points[key]=!s.miss[key]}};
+const penalize=key=>{attempt(key,false);if(!(key in s.points))s.miss[key]=true};
+const mark=(key,correct)=>{s.stageErrors??={};s.stageMarks??={};if(!(key in s.points)){attempt(key,correct);if(!correct)s.miss[key]=true;else{s.points[key]=!s.miss[key];s.stageMarks[key]=marks(s.stageErrors[key]||0)}}};
 const enter=phase=>{s.phase=phase;feedback=null;dockTab='task';render(true)};
 const edgeText=(e,undirected=false)=>`${e.a} ${e.oneWay&&!undirected?'→':'—'} ${e.b}`;
 const shortName=name=>{const chars=[...name];return chars.length>10?chars.slice(0,9).join('')+'…':name};
@@ -236,16 +263,20 @@ function render(focus=false){
  const curLocked=dockTab==='task'&&curKey!=='result'&&!passed(marks(s.stageErrors?.[curKey]||0));
  const sameView=!focus&&s.phase===lastRenderPhase&&dockTab===lastRenderDockTab&&s.book===lastRenderBook&&curLocked===lastRenderLocked;
  document.documentElement.lang=lang==='en'?'en':'ms';document.querySelectorAll('[data-en][data-bm]').forEach(el=>el.textContent=el.dataset[lang]);$('#lang').setAttribute('aria-label',t('Tukar kepada Bahasa Melayu','Switch to English'));
- $('#practice-tools').hidden=!atHome;document.body.classList.toggle('at-menu',atHome);$('#lang').textContent=t('Bahasa Melayu','English');$('#home').hidden=!atHome;$('#game').hidden=atHome;$('#to-menu').hidden=atHome;$('#to-menu').disabled=busy;$('#restart').hidden=atHome;$('#start-shift').textContent=started?t('Resume shift','Sambung syif'):profiles.signedIn()?t('Enter shop','Masuk kedai'):t('Play as guest','Main sebagai tetamu'); profiles.paint();paintPlayer();if(!busy)profiles.save(s,started);applyTheme();applyViewMode();audio?.paintButton?.();syncGameMenu?.();
+ const hls=$('#home-lang-switch');if(hls){hls.hidden=!atHome;hls.setAttribute('aria-label',t('Choose language','Pilih bahasa'))}
+ $('#home-lang-bm')?.setAttribute('aria-pressed',String(lang==='bm'));
+ $('#home-lang-en')?.setAttribute('aria-pressed',String(lang==='en'));
+ $('#practice-tools').hidden=!atHome;document.body.classList.toggle('at-menu',atHome);$('#lang').textContent=t('Bahasa Melayu','English');$('#home').hidden=!atHome;$('#game').hidden=atHome;$('#to-menu').hidden=atHome;$('#to-menu').disabled=busy;$('#restart').hidden=atHome;$('#start-shift').textContent=started?t('Resume shift','Sambung syif'):profiles.signedIn()?t('Enter shop','Masuk kedai'):t('Play as guest','Main sebagai tetamu'); profiles.paint();paintPlayer();if(!busy)profiles.save(s,started);applyTheme();applyViewMode();audio?.paintButton?.();calculator?.refreshLang?.();syncGameMenu?.();
 
- const phaseNames=[t('Budget','Bajet'),t('Pack','Bungkus'),t('Route','Laluan'),t('Network','Rangkaian'),t('Ledger','Lejar'),t('Review','Semakan')];
+ const phaseNames=[t('Budget','Bajet'),t('Pack','Bungkus'),t('Route','Laluan'),t('Graph Audit','Audit Graf'),t('Subgraph','Subgraf'),t('Network','Rangkaian'),t('Ledger','Lejar'),t('Review','Semakan')];
  const curIdx=phases.indexOf(s.phase);
  $('#day').textContent=t(`Day ${s.day}`,`Hari ${s.day}`);
  $('#steps').innerHTML=phaseNames.map((n,i)=>`<li ${i<curIdx?'class="done"':i===curIdx?'aria-current="step" class="active"':''}>${n}</li>`).join('');
  const stepList=$('#steps'),activeStep=stepList?.querySelector('.active');
  if(stepList&&activeStep)stepList.scrollLeft=Math.max(0,activeStep.offsetLeft-(stepList.clientWidth-activeStep.clientWidth)/2);
 
- const m=s.map, o=s.order, mapView=!atHome&&['route','tree'].includes(s.phase);
+ ensureGraphPuzzles(s);
+ const m=s.map, o=s.order, mapView=!atHome&&['route','graphAudit','subgraph','tree'].includes(s.phase);
  $('#scene-title').textContent=mapView?`${t('Delivery map','Peta penghantaran')} · ${skinLabel(m.skin)}`:t('The grocery counter','Kaunter kedai runcit');
  const status=$('#scene-status');status.hidden=!loading&&!failed;status.textContent=failed?t('3D view unavailable. All tasks can still be played in the panel.','Paparan 3D tidak tersedia. Semua tugasan masih boleh dimainkan melalui panel.'):t(`Opening models ${progress.join(' / ')}…`,`Memuatkan model ${progress.join(' / ')}…`);
 
@@ -298,7 +329,7 @@ function render(focus=false){
   footHtml=act(`<button type="button" data-dock-tab="task" class="primary">${t('Back to task','Kembali ke tugasan')}</button>`);
  }else{
   const key=stageKey(), value=marks(s.stageErrors?.[key]||0), needEdges=Object.keys(m.nodes).length-1;
-  const tip={goal:t('Multiply 10% shift savings by 10 shifts.','Darabkan simpanan 10% setiap syif dengan 10 syif.'),order:t('Pack each exact fruit quantity, then count wholesale cost of sold + reserve units.','Bungkus setiap kuantiti buah yang tepat, kemudian kira kos borong unit dijual + simpanan.'),route:t('Compare total kilometres along legal routes.','Bandingkan jumlah kilometer pada laluan sah.'),tree:t(`Connect all ${needEdges+1} locations using ${needEdges} edges without a cycle.`,`Hubungkan semua ${needEdges+1} lokasi dengan ${needEdges} tepi tanpa kitaran.`),cash:t('Subtract every cash payment, including stock purchases.','Tolak semua bayaran tunai termasuk belian stok.'),save:t('Take 10% of sales plus kiosk rent received.','Ambil 10% daripada jumlah jualan dan sewa kiosk diterima.')};
+  const tip={goal:t('Multiply 10% shift savings by 10 shifts.','Darabkan simpanan 10% setiap syif dengan 10 syif.'),order:t('Pack each exact fruit quantity, then count wholesale cost of sold + reserve units.','Bungkus setiap kuantiti buah yang tepat, kemudian kira kos borong unit dijual + simpanan.'),route:t('Compare total kilometres along legal routes.','Bandingkan jumlah kilometer pada laluan sah.'),graphAudit:t('Each open edge adds 2 to Σd(v). Trace one-way arrows for in/out-degree and exclude any × closed road.','Setiap tepi terbuka menyumbang 2 kepada Σd(v). Jejak anak panah sehala untuk darjah masuk/keluar dan kecualikan jalan × tertutup.'),subgraph:t('For induced subgraphs check both endpoints; for simple graphs drop loops & duplicates; for minimum trees pick n(V)−1 cheapest cycle-free edges.','Untuk subgraf teraruh semak kedua-dua bucu; untuk graf mudah buang gelung & tepi berbilang; untuk pokok minimum pilih n(V)−1 tepi termurah tanpa kitaran.'),tree:t(`Connect all ${needEdges+1} locations using ${needEdges} edges without a cycle.`,`Hubungkan semua ${needEdges+1} lokasi dengan ${needEdges} tepi tanpa kitaran.`),cash:t('Subtract every cash payment, including stock purchases.','Tolak semua bayaran tunai termasuk belian stok.'),save:t('Take 10% of sales plus kiosk rent received.','Ambil 10% daripada jumlah jualan dan sewa kiosk diterima.')};
   let footActs='';
 
   if(key!=='result'&&!passed(value)){
@@ -326,6 +357,43 @@ function render(focus=false){
    headHtml=h(t('Find the shortest route','Cari laluan terpendek'))+`<p class="skin-badge">${t('Map skin','Tema peta')}: <strong>${skinLabel(m.skin)}</strong> · ${t('Start','Mula')} <b>${m.start}</b> → ${destLabel(m)}</p>`;
    scrollHtml=p(atEnd?t(`Ready to dispatch: ${destLabel(m)} reached. Fuel bill: ${kmNow} km × ${rm(o.rate)}/km = ${rm(l.fuel)}. Dispatch or undo to try another route.`,`Sedia untuk dihantar: ${destLabel(m)} dicapai. Kos bahan api: ${kmNow} km × ${rm(o.rate)}/km = ${rm(l.fuel)}. Hantar van atau undur untuk cuba laluan lain.`):t(`Click an adjacent road or vertex from ${m.start} to ${destLabel(m)}. Active hops glow green. Click Undo or re-click a green vertex/road to step back.`,`Klik jalan atau bucu bersebelahan dari ${m.start} ke ${destLabel(m)}. Laluan aktif menyala hijau. Klik Undur atau klik semula bucu/jalan hijau untuk berpatah balik.`))+routeMap2d(m,s.path)+ticket(row(t('Route','Laluan'),s.path.join(' → '))+row(t('Distance × rate','Jarak × kadar'),`${distLabel} × ${rm(o.rate)}/km = ${rm(l.fuel)}`)+row(t('Fuel budget left','Baki bajet bahan api'),rm(budgetLeft)))+choices(Object.keys(m.nodes).map(k=>`<button type="button" data-act="node-${k}" class="${onPath(k)?'option active-node':'option'}" aria-pressed="${onPath(k)}" ${busy||(atEnd&&!onPath(k))?'disabled':''}>${nodeTag(k)}</button>`).join(''),'grid')+`<p class="map-key"><small>${t('Map key: orange = start (A) · red = destination (F) · glowing green = active road · — two-way · → one-way','Petunjuk peta: jingga = mula (A) · merah = destinasi (F) · hijau bercahaya = laluan aktif · — dua hala · → sehala')}</small></p>`+`<details><summary>${t('Road distances & directions','Jarak dan arah jalan')}</summary>${m.edges.map(e=>row(edgeText(e),`${e.km} km`)).join('')}</details>`+act(btn('mission',t('Chapter 5: Dispatch challenge','Bab 5: Cabaran penghantaran'),'option',busy)+btn('workshop',t('Inspect junctions & subgraphs','Periksa simpang dan subgraf'),'option',busy));
    footActs=act(btn('undo',t('Undo','Undur'),'option',s.path.length===1||busy)+btn('drive',busy?t('Van on the road…','Van dalam perjalanan…'):t('Dispatch van','Hantar van'),'primary',!atEnd||busy));
+  }else if(s.phase==='graphAudit'){
+   const ap=s.auditPuzzle, dLabel=difficultyLabel(ap.difficulty,lang);
+   const auditPrompt=ap.difficulty==='easy'
+     ? t(`Undirected graph: count n(V), n(E), degree of highlighted hub ${ap.hub}, and Σd(v) = 2|E|.`,`Graf tak terarah: kira n(V), n(E), darjah hab ${ap.hub} yang diserlahkan, dan Σd(v) = 2|E|.`)
+     : ap.difficulty==='medium'
+       ? t(`Directed one-way permits: count n(E), in-degree and out-degree at hub ${ap.hub} (two-way roads add 1 to each), and Σd(v) = 2|E|.`,`Permit sehala: kira n(E), darjah masuk dan darjah keluar di hab ${ap.hub} (jalan dua hala tambah 1 setiap satu), dan Σd(v) = 2|E|.`)
+       : t(`Roadworks closure (×): exclude the closed road! Count active open edges, d_in and d_out at hub ${ap.hub}, and Σd(v) = 2 × active edges.`,`Kerja jalan ditutup (×): kecualikan jalan bertanda ×! Kira tepi aktif dibuka, d_in dan d_out di hab ${ap.hub}, serta Σd(v) = 2 × tepi aktif.`);
+   const checkGrade=feedback?.error?gradeDegreeAudit(ap,s.auditValues):null;
+   const inputsHtml=ap.fieldOrder.map(fk=>{
+     const v=Number.isFinite(s.auditValues?.[fk])?s.auditValues[fk]:'';
+     const cls=checkGrade?(checkGrade.fields[fk]?'audit-field field-ok':'audit-field field-err'):'audit-field';
+     return `<label class="${cls}"><span>${fieldPrompt(fk,ap.hub,lang)}</span><input type="number" min="0" step="1" inputmode="numeric" data-audit-ans="${fk}" value="${v}"></label>`;
+   }).join('');
+   headHtml=h(t('Vertex & degree audit','Audit bucu & darjah'))+`<p class="difficulty-badge">${t('Difficulty','Tahap')}: <strong>${dLabel}</strong> · ${t('Day','Hari')} ${s.day}</p>`;
+   scrollHtml=p(auditPrompt)+renderGraphGameSvg({puzzle:ap,lang,interactive:false,showWeights:false})+`<div class="audit-inputs">${inputsHtml}</div>`+act(btn('open-gg-audit',t('Practice other difficulty','Latih tahap lain'),'option',busy));
+   footActs=act(btn('check-audit',t('Check audit','Semak audit'),'primary'));
+  }else if(s.phase==='subgraph'){
+   const sp=s.subgraphPuzzle, dLabel=difficultyLabel(sp.difficulty,lang);
+   const sgPrompt=sp.difficulty==='easy'
+     ? t(`Induced Subgraph: click roads or buttons whose endpoints both lie inside zone {${sp.zone.join(', ')}}.`,`Subgraf Teraruh: klik jalan atau butang yang kedua-dua hujungnya berada dalam zon {${sp.zone.join(', ')}}.`)
+     : sp.difficulty==='medium'
+       ? t('Simple Graph Repair: select the 2 faulty records (1 self-loop and 1 duplicate parallel edge) to REMOVE so the network is a simple graph.','Baiki Graf Mudah: pilih 2 rekod rosak (1 gelung dan 1 tepi berbilang) untuk DIBUANG supaya rangkaian menjadi graf mudah.')
+       : t(`Minimum Spanning Tree: select ${sp.vertices.length-1} cycle-free roads connecting all 6 vertices with minimum total km.`,`Pokok Rentangan Minimum: pilih ${sp.vertices.length-1} jalan tanpa kitaran yang menghubungkan kesemua 6 bucu dengan jumlah km minimum.`);
+   const sel=s.subgraphSelected||[];
+   const selKm=sel.reduce((acc,idx)=>acc+(Number(sp.edges[idx]?.km)||0),0);
+   const sgSummary=sp.difficulty==='hard'
+     ? row(t('Selected / target','Dipilih / sasaran'),`${sel.length} / ${sp.vertices.length-1} · ${selKm} km`)
+     : row(t('Selected edges','Tepi dipilih'),`${sel.length}`);
+   const edgeBtns=sp.edges.map((e,i)=>{
+     const arrow=e.oneWay?'→':'–';
+     const lbl=e.a===e.b?`${e.a}–${e.b} (${t('loop','gelung')})`:e.faulty==='parallel'?`${e.a}${arrow}${e.b} (${t('dup','berbilang')})`:sp.difficulty==='hard'?`${e.a}${arrow}${e.b} · ${e.km} km`:`${e.a}${arrow}${e.b}`;
+     const active=sel.includes(i);
+     return `<button type="button" data-act="sg-edge-${i}" class="option" aria-pressed="${active}">${i+1}. ${lbl}</button>`;
+   }).join('');
+   headHtml=h(t('Subgraph & tree builder','Pembina subgraf & pokok'))+`<p class="difficulty-badge">${t('Difficulty','Tahap')}: <strong>${dLabel}</strong> · ${t('Day','Hari')} ${s.day}</p>`;
+   scrollHtml=p(sgPrompt)+renderGraphGameSvg({puzzle:sp,selectedIds:sel,lang,interactive:true,edgeAttrPrefix:'sg-edge',useDataAct:true,showWeights:sp.difficulty==='hard'})+ticket(sgSummary)+`<div class="edge-toggle-grid">${edgeBtns}</div>`+act(btn('open-gg-subgraph',t('Practice other difficulty','Latih tahap lain'),'option',busy));
+   footActs=act(btn('check-subgraph',t('Check subgraph','Semak subgraf'),'primary'));
   }else if(s.phase==='tree'){
    const vCount=Object.keys(m.nodes).length, needE=vCount-1;
    headHtml=h(t('Connect the neighbourhood','Hubungkan kejiranan'));
@@ -336,14 +404,16 @@ function render(focus=false){
    headHtml=h(t('Close the till','Tutup kaunter'));
    scrollHtml=p(q?t('How much cash did the shop gain or lose today, before transferring savings? Include the full cash payment for stock.','Berapakah pertambahan atau pengurangan tunai hari ini sebelum pindahan simpanan? Kira seluruh bayaran tunai untuk stok.'):t('Transfer 10% of today’s total income to the emergency fund. How much should you move?','Pindahkan 10% daripada jumlah pendapatan hari ini ke dana kecemasan. Berapakah jumlah pindahan?'))+ticket(row(t(`Sales (${o.totalQty} items) · active income`,`Jualan (${o.totalQty} biji) · pendapatan aktif`),rm(l.sales))+row(t('Kiosk-space rent received · passive income','Sewa tapak kiosk diterima · pendapatan pasif'),rm(l.passive))+row(t('Rent · fixed expense','Sewa · perbelanjaan tetap'),rm(l.fixed))+row(t('Stock bought · variable expense','Belian stok · perbelanjaan tidak tetap'),rm(l.stockPaid))+row(t('Fuel · variable expense','Bahan api · perbelanjaan tidak tetap'),rm(l.fuel)))+p(t(`${o.items.length} unsold reserve units worth ${rm(l.inventory)} remain Asset Inventory (not COGS). Cost of goods sold: ${rm(l.cost)}.`,`${o.items.length} unit simpanan belum dijual bernilai ${rm(l.inventory)} kekal sebagai Aset Inventori (bukan KBD). Kos Barang Dijual: ${rm(l.cost)}.`))+choices(opts.map(n=>btn(`book-${n===correct?'correct':'wrong'}`,rm(n))).join(''));
   }else if(s.phase==='result'){
-   const mastery=shiftMastery(s.points,5),b=m.optimal;
-   const allStagesOk=['goal','order','route','tree','cash','save'].every(k=>passed(s.stageMarks?.[k]??1000));
-   const shiftPassed=mastery.passed&&allStagesOk;
+   const evalRes=evaluateShift(s),{mastery,shiftPassed,shiftTotal,maxShiftMarks,shiftPercent}=evalRes,b=m.optimal;
+   const loc=lang==='en'?'en-MY':'ms-MY';
    headHtml=shiftPassed?h(t('Shift complete','Syif selesai')):h(t('Shift below 60% — repeat whole shift','Syif di bawah 60% — ulang keseluruhan syif'));
-   const statusBanner=shiftPassed?p(t(`${mastery.passedChecks} of 5 first-attempt checks correct (${mastery.percent}% · Passed · Min 60%). Stage pass mark: 600/1000 (60%).`,`${mastery.passedChecks} daripada 5 semakan betul pada percubaan pertama (${mastery.percent}% · Lulus · Min 60%). Markah lulus peringkat: 600/1000 (60%).`)):`<p class="notice error" role="status">${t(`Shift mastery is ${mastery.percent}% (${mastery.passedChecks} of 5 checks), below the 60% pass mark. You must repeat this whole shift before opening the next day.`,`Penguasaan syif ialah ${mastery.percent}% (${mastery.passedChecks} daripada 5 semakan), di bawah markah lulus 60%. Anda mesti mengulang keseluruhan syif ini sebelum membuka hari seterusnya.`)}</p>`;
-   const topics={goal:t('savings targets','matlamat simpanan'),order:t('fruit budgeting','bajet belian buah'),route:t('weighted routes','laluan berpemberat'),tree:t('tree connectivity','keterhubungan pokok'),cash:t('cash flow','aliran tunai'),save:t('emergency savings','simpanan kecemasan')};
+   const statusBanner=shiftPassed?p(t(`${mastery.passedChecks} of ${mastery.totalChecks} first-attempt checks correct (${mastery.percent}% · Passed · Min 60%). Stage pass mark: 600/1000 (60%).`,`${mastery.passedChecks} daripada ${mastery.totalChecks} semakan betul pada percubaan pertama (${mastery.percent}% · Lulus · Min 60%). Markah lulus peringkat: 600/1000 (60%).`)):`<p class="notice error" role="status">${t(`Shift mastery is ${mastery.percent}% (${mastery.passedChecks} of ${mastery.totalChecks} checks), below the 60% pass mark. You must repeat this whole shift before opening the next day. Shift marks are not banked on a failed shift.`,`Penguasaan syif ialah ${mastery.percent}% (${mastery.passedChecks} daripada ${mastery.totalChecks} semakan), di bawah markah lulus 60%. Anda mesti mengulang keseluruhan syif ini sebelum membuka hari seterusnya. Markah syif tidak dimasukkan ke jumlah kumulatif apabila syif gagal.`)}</p>`;
+   const topics={goal:t('savings targets','matlamat simpanan'),order:t('fruit budgeting','bajet belian buah'),route:t('weighted routes','laluan berpemberat'),graphAudit:t('vertex & degree calculation','pengiraan bucu & darjah'),subgraph:t('subgraphs & simple graphs','subgraf & graf mudah'),tree:t('tree connectivity','keterhubungan pokok'),cash:t('cash flow','aliran tunai'),save:t('emergency savings','simpanan kecemasan')};
+   const stageNames={goal:t('Budget','Bajet'),order:t('Pack','Bungkus'),route:t('Route','Laluan'),graphAudit:t('Graph audit','Audit graf'),subgraph:t('Subgraph','Subgraf'),tree:t('Network','Rangkaian'),cash:t('Cash flow','Aliran tunai'),save:t('Savings','Simpanan')};
+   const checkNames={goal:t('Savings target','Matlamat simpanan'),order:t('Order packing & wholesale budget','Bungkusan & bajet borong'),route:t('Shortest route','Laluan terpendek'),graphAudit:t('Vertex & degree audit','Audit bucu & darjah'),subgraph:t('Subgraph & min-tree','Subgraf & pokok minimum'),tree:t('Tree','Pokok'),cash:t('Cash flow','Aliran tunai'),save:t('Emergency transfer','Pindahan dana kecemasan')};
    const rev=summary(s.attempts).review[0];
-   scrollHtml=statusBanner+ticket(row(t('Map skin','Tema peta'),skinLabel(m.skin))+row(t('Your route','Laluan anda'),`${s.path.join(' → ')} · ${kmNow} km`)+row(t('Shortest route','Laluan terpendek'),`${b.path.join(' → ')} · ${b.km} km`)+row(t('Unsold inventory asset','Aset inventori belum dijual'),rm(l.inventory))+row(t('Operating profit','Untung operasi'),rm(l.profit))+row(t('Net cash flow','Aliran tunai bersih'),`${rm(l.cash)} · ${l.cash===0?t('balanced','seimbang'):l.cash<0?t('deficit','kurangan'):t('surplus','lebihan')}`)+row(t('Cash left after savings','Perubahan tunai selepas simpanan'),rm(l.available))+row(t('Emergency fund to date','Dana kecemasan terkumpul'),rm(s.bank+l.reserve)))+ticket(Object.entries(s.stageMarks||{}).map(([k,v])=>row(({goal:t('Budget','Bajet'),order:t('Pack','Bungkus'),route:t('Route','Laluan'),tree:t('Network','Rangkaian'),cash:t('Cash flow','Aliran tunai'),save:t('Savings','Simpanan')})[k],`${v}/1000 (${markPercent(v)}%)`)).join(''))+`<details><summary>${t('Review the five checks','Semak lima tugasan')}</summary>${['goal','route','tree','cash','save'].map((k,i)=>row([t('Savings target','Matlamat simpanan'),t('Shortest route','Laluan terpendek'),t('Tree','Pokok'),t('Cash flow','Aliran tunai'),t('Emergency transfer','Pindahan dana kecemasan')][i],s.points[k]?t('Correct','Betul'):t('Review','Ulang kaji'))).join('')}</details>`+(rev?p(t('Practise next: ','Latihan seterusnya: ')+topics[rev]+'.'):'');
+   const shiftTotalLabel=shiftPassed?`${shiftTotal.toLocaleString(loc)} / ${maxShiftMarks.toLocaleString(loc)} (${shiftPercent}%)`:`${shiftTotal.toLocaleString(loc)} / ${maxShiftMarks.toLocaleString(loc)} (${t('not banked','tidak dikredit')})`;
+   scrollHtml=statusBanner+ticket(row(t('Map skin','Tema peta'),skinLabel(m.skin))+row(t('Your route','Laluan anda'),`${s.path.join(' → ')} · ${kmNow} km`)+row(t('Shortest route','Laluan terpendek'),`${b.path.join(' → ')} · ${b.km} km`)+row(t('Unsold inventory asset','Aset inventori belum dijual'),rm(l.inventory))+row(t('Operating profit','Untung operasi'),rm(l.profit))+row(t('Net cash flow','Aliran tunai bersih'),`${rm(l.cash)} · ${l.cash===0?t('balanced','seimbang'):l.cash<0?t('deficit','kurangan'):t('surplus','lebihan')}`)+row(t('Cash left after savings','Perubahan tunai selepas simpanan'),rm(l.available))+row(t('Emergency fund to date','Dana kecemasan terkumpul'),rm(s.bank+l.reserve)))+ticket(STAGE_KEYS.map((k,i)=>{const v=Number.isFinite(s.stageMarks?.[k])?s.stageMarks[k]:0;return row(`${String(i+1).padStart(2,'0')} · ${stageNames[k]}`,`${v}/1000 (${markPercent(v)}%)`)}).join('')+row(t('Shift total','Jumlah syif'),shiftTotalLabel)+row(t('Cumulative total','Jumlah kumulatif'),earnedScore(s).toLocaleString(loc)))+`<details><summary>${t('Review the eight checks','Semak lapan tugasan')}</summary>${STAGE_KEYS.map((k,i)=>row(`${String(i+1).padStart(2,'0')} · ${checkNames[k]}`,s.points[k]?t('Correct','Betul'):t('Review','Ulang kaji'))).join('')}</details>`+(rev?p(t('Practise next: ','Latihan seterusnya: ')+topics[rev]+'.'):'');
    const finishCta=shiftPassed?btn('next',t('Open next shift','Buka syif seterusnya'),'primary'):btn('repeat-shift',t('Repeat whole shift','Ulang keseluruhan syif'),'primary');
    footActs=act(finishCta+btn('leaderboard',t('Leaderboard','Papan pendahulu'),'option'));
   }
@@ -422,6 +492,19 @@ function routeEdge(edgeIdx){
 }
 function edge(i){if(s.phase!=='tree'||busy||!passed(marks(s.stageErrors?.tree||0)))return;const added=!s.selected.includes(i);s.selected=added?[...s.selected,i]:s.selected.filter(x=>x!==i);audio.play(added?'edgeSelect':'edgeDeselect');feedback=null;render()}
 
+panel.addEventListener('input',event=>{
+  const key=event.target?.dataset?.auditAns;
+  if(!key)return;
+  s.auditValues??={};
+  s.auditValues[key]=event.target.value===''?null:Number(event.target.value);
+});
+panel.addEventListener('keydown',event=>{
+  if(event.key!=='Enter'&&event.key!==' ')return;
+  const sgEdge=event.target?.closest?.('.gg-edge[data-sg-svg-edge]');
+  if(!sgEdge)return;
+  event.preventDefault();
+  sgEdge.dispatchEvent(new MouseEvent('click',{bubbles:true}));
+});
 panel.addEventListener('click',event=>{
  const dt=event.target.closest('[data-dock-tab]');
  if(dt){
@@ -448,7 +531,7 @@ panel.addEventListener('click',event=>{
  if(ds){
   const actKey=ds.dataset.dockSetting;
   if(actKey==='theme'){toggleTheme();return}
-  if(actKey==='lang'){lang=lang==='en'?'bm':'en';try{localStorage.setItem('shop-route-lang',lang)}catch{}audio.play('click');render();return}
+  if(actKey==='lang'){setLanguage(lang==='en'?'bm':'en');return}
   if(actKey==='view'){viewMode=nextViewMode(viewMode);try{localStorage.setItem('shop-route-view-mode',viewMode)}catch{}audio.play('click');render();return}
   if(actKey==='fullscreen'){toggleFullscreen();return}
   if(actKey==='3d'){sceneCollapsed=!sceneCollapsed;audio.play('click');render();return}
@@ -456,11 +539,24 @@ panel.addEventListener('click',event=>{
  }
  const rn=event.target.closest('[data-route-node]');if(rn&&!busy){node(rn.dataset.routeNode);return}
  const re=event.target.closest('[data-route-edge]');if(re&&!busy){routeEdge(Number(re.dataset.routeEdge));return}
+ const sgSvg=event.target.closest('[data-sg-svg-edge]');
+ if(sgSvg&&!busy&&s.phase==='subgraph'&&passed(marks(s.stageErrors?.subgraph||0))){
+  const idx=Number(sgSvg.dataset.sgSvgEdge);
+  s.subgraphSelected??=[];
+  const adding=!s.subgraphSelected.includes(idx);
+  s.subgraphSelected=adding?[...s.subgraphSelected,idx]:s.subgraphSelected.filter(x=>x!==idx);
+  audio.play(adding?'edgeSelect':'edgeDeselect');
+  feedback=null;
+  render();
+  return;
+ }
  const b=event.target.closest('[data-act]');if(!b||b.disabled||busy)return;const a=b.dataset.act,o=s.order,m=s.map;feedback=null;
- if(a==='repeat-shift'){audio.stopVan(false);generation++;busy=false;s={day:s.day,bank:s.bank,carriedScore:s.carriedScore,seed:s.seed,order:s.order,map:s.map,phase:'goal',packed:{},budgetChecked:false,path:[m.start],selected:[],points:{},miss:{},attempts:{},stageErrors:{},stageMarks:{},goal:false,book:0,done:false};audio.play('shopOpen');enter('goal');showShiftBanner();return}
- if(a==='retry-stage'){const key=stageKey();s.stageErrors??={};s.stageMarks??={};s.stageErrors[key]=0;s.stageMarks[key]=1000;if(key==='route')s.path=[m.start];if(key==='tree')s.selected=[];if(key==='order'){s.packed={};s.budgetChecked=false}if(key==='cash'||key==='save'){s.book=0;s.stageErrors.cash=0;s.stageErrors.save=0;s.stageMarks.cash=1000;s.stageMarks.save=1000}audio.play('shopOpen');render(true);return}
- if(!passed(marks(s.stageErrors?.[stageKey()]||0))&&a!=='workshop'&&a!=='leaderboard')return;
+ if(a==='repeat-shift'){audio.stopVan(false);generation++;busy=false;const diff=difficultyForDay(s.day);s={day:s.day,bank:s.bank,carriedScore:s.carriedScore,seed:s.seed,order:s.order,map:s.map,phase:'goal',packed:{},budgetChecked:false,path:[m.start],auditPuzzle:generateDegreeAuditCase({map:s.map,seed:s.seed,difficulty:diff}),auditValues:{},subgraphPuzzle:generateSubgraphCase({map:s.map,seed:(s.seed+17)>>>0,difficulty:diff}),subgraphSelected:[],selected:[],points:{},miss:{},attempts:{},stageErrors:{},stageMarks:{},goal:false,book:0,done:false};calculator?.resetShift?.();audio.play('shopOpen');enter('goal');showShiftBanner();return}
+ if(a==='retry-stage'){const key=stageKey();applyStageRetry(s,key);if(key==='route')s.path=[m.start];if(key==='graphAudit')s.auditValues={};if(key==='subgraph')s.subgraphSelected=[];if(key==='tree')s.selected=[];if(key==='order'){s.packed={};s.budgetChecked=false}notice('Stage reset to 1000/1000 for this retry. First-attempt check remains marked for review.','Peringkat ditetapkan semula ke 1000/1000 untuk percubaan ulang ini. Semakan percubaan pertama kekal bertanda ulang kaji.');audio.play('shopOpen');render(true);return}
+ if(!passed(marks(s.stageErrors?.[stageKey()]||0))&&a!=='workshop'&&a!=='leaderboard'&&a!=='open-gg-audit'&&a!=='open-gg-subgraph')return;
  if(a==='mission'){openMission();return}
+ if(a==='open-gg-audit'){graphGamesDesk.open('degreeAudit',difficultyForDay(s.day));return}
+ if(a==='open-gg-subgraph'){graphGamesDesk.open('subgraph',difficultyForDay(s.day));return}
  if(a==='workshop'){guide.open(s.phase,true,true);return}
  if(a==='leaderboard'){leaderboardUi.open(b);return}
  if(a.startsWith('goal')){
@@ -476,8 +572,8 @@ panel.addEventListener('click',event=>{
  }
  else if(a.startsWith('pack-')){
   const product=a.slice(5), line=o.items.find(it=>it.product===product);
-  if(!line){attempt('order',false);audio.play(passed(marks(s.stageErrors?.order||0))?'error':'shiftFail');notice('That fruit is not on this order. Check the order list.','Buah ini tiada dalam pesanan. Semak senarai pesanan.',true)}
-  else if((s.packed[product]||0)>=line.qty){attempt('order',false);audio.play(passed(marks(s.stageErrors?.order||0))?'error':'shiftFail');notice(`You already packed all ${line.qty} ${fruit(product)}.`,`Anda sudah membungkus kesemua ${line.qty} ${fruit(product)}.`,true)}
+  if(!line){penalize('order');audio.play(passed(marks(s.stageErrors?.order||0))?'error':'shiftFail');notice('That fruit is not on this order. Check the order list.','Buah ini tiada dalam pesanan. Semak senarai pesanan.',true)}
+  else if((s.packed[product]||0)>=line.qty){penalize('order');audio.play(passed(marks(s.stageErrors?.order||0))?'error':'shiftFail');notice(`You already packed all ${line.qty} ${fruit(product)}.`,`Anda sudah membungkus kesemua ${line.qty} ${fruit(product)}.`,true)}
   else{s.packed[product]=(s.packed[product]||0)+1;if(isOrderPacked()){audio.play('success');notice('All fruits packed! Now confirm the wholesale stock payment below.','Semua buah dibungkus! Sahkan jumlah bayaran stok borong di bawah.')}else audio.play('pack')}
  }
  else if(a.startsWith('budget-')){
@@ -486,7 +582,7 @@ panel.addEventListener('click',event=>{
   else{audio.play(passed(marks(s.stageErrors?.order||0))?'error':'shiftFail');if(a==='budget-cogs')notice('Include the unsold reserve units too—cash pays for all stock bought, though unsold fruit remains inventory asset.','Kira unit simpanan juga—tunai membayar semua stok yang dibeli, walaupun baki stok kekal sebagai aset inventori.',true);
   else notice('Retail sales revenue is not procurement cost. Sum (quantity + 1 reserve) × wholesale cost per fruit.','Hasil jualan bukan kos belian. Jumlahkan (kuantiti + 1 simpanan) × kos borong setiap buah.',true)}
  }
- else if(a==='seal'){audio.play('seal');enter('route');syncLeaderboardProgress();return}
+ else if(a==='seal'){s.stageMarks??={};if(!Number.isFinite(s.stageMarks.order))s.stageMarks.order=marks(s.stageErrors?.order||0);audio.play('seal');enter('route');syncLeaderboardProgress();return}
  else if(a.startsWith('node-'))return node(a.slice(5));
  else if(a==='undo'){if(s.path.length>1){s.path.pop();audio.play('undo')}}
  else if(a==='drive'){
@@ -497,7 +593,28 @@ panel.addEventListener('click',event=>{
    notice(`Your route took ${cmp.actualKm} km. An alternate route through vertex ${cmp.pivot} (d(${cmp.pivot}) = ${cmp.pivotDegree}) takes ${cmp.optimalKm} km, saving ${cmp.kmGap} km (${rm(cmp.fuelDiff)} in fuel). Undo and compare.`,`Laluan anda mengambil ${cmp.actualKm} km. Laluan alternatif melalui bucu ${cmp.pivot} (d(${cmp.pivot}) = ${cmp.pivotDegree}) hanya ${cmp.optimalKm} km, menjimatkan ${cmp.kmGap} km (${rm(cmp.fuelDiff)} bahan api). Undur dan bandingkan.`,true);
    render();return;
   }
-  busy=true;const token=generation;audio.startVan();render();const done=()=>{if(token!==generation){audio.stopVan(false);return}busy=false;audio.stopVan(true);enter('tree');syncLeaderboardProgress()};if(world)world.drive([...s.path],done);else done();return;
+  busy=true;const token=generation;audio.startVan();render();const done=()=>{if(token!==generation){audio.stopVan(false);return}busy=false;audio.stopVan(true);enter('graphAudit');syncLeaderboardProgress()};if(world)world.drive([...s.path],done);else done();return;
+ }
+ else if(a==='check-audit'){
+  const res=gradeDegreeAudit(s.auditPuzzle,s.auditValues);mark('graphAudit',res.ok);
+  if(res.ok){audio.play('success');enter('subgraph');syncLeaderboardProgress();return}
+  audio.play(passed(marks(s.stageErrors?.graphAudit||0))?'error':'shiftFail');
+  const wrongEn=s.auditPuzzle.fieldOrder.filter(k=>!res.fields[k]).map(k=>fieldPrompt(k,s.auditPuzzle.hub,'en'));
+  const wrongBm=s.auditPuzzle.fieldOrder.filter(k=>!res.fields[k]).map(k=>fieldPrompt(k,s.auditPuzzle.hub,'bm'));
+  notice(`Recheck: ${wrongEn.join(', ')}. Every open edge adds 2 to Σd(v).`,`Semak semula: ${wrongBm.join(', ')}. Setiap tepi terbuka menyumbang 2 kepada Σd(v).`,true);
+ }
+ else if(a.startsWith('sg-edge-')){
+  const idx=Number(a.slice(8));
+  s.subgraphSelected??=[];
+  const adding=!s.subgraphSelected.includes(idx);
+  s.subgraphSelected=adding?[...s.subgraphSelected,idx]:s.subgraphSelected.filter(x=>x!==idx);
+  audio.play(adding?'edgeSelect':'edgeDeselect');
+ }
+ else if(a==='check-subgraph'){
+  const res=gradeSubgraphCase(s.subgraphPuzzle,s.subgraphSelected);mark('subgraph',res.ok);
+  if(res.ok){audio.play('success');enter('tree');syncLeaderboardProgress();return}
+  audio.play(passed(marks(s.stageErrors?.subgraph||0))?'error':'shiftFail');
+  notice(res.explanation.en,res.explanation.bm,true);
  }
  else if(a.startsWith('edge-'))return edge(Number(a.slice(5)));
  else if(a==='tree'){
@@ -511,8 +628,7 @@ panel.addEventListener('click',event=>{
   const ok=a==='book-correct';mark(s.book===0?'cash':'save',ok);
   if(ok){
     if(s.book===1){
-      const mastery=shiftMastery(s.points,5),allOk=['goal','order','route','tree','cash','save'].every(k=>passed(s.stageMarks?.[k]??1000));
-      const shiftPassed=mastery.passed&&allOk;
+      const shiftPassed=evaluateShift(s).shiftPassed;
       audio.play(shiftPassed?'shiftComplete':'shiftFail');
       enter('result');
       syncLeaderboardProgress({shiftPassed});
@@ -529,17 +645,21 @@ panel.addEventListener('click',event=>{
     else notice('Add sales and kiosk-space rent received, then divide by ten.','Jumlahkan hasil jualan dan sewa tapak kiosk yang diterima, kemudian bahagikan dengan sepuluh.',true);
   }
  }
- else if(a==='next'&&s.phase==='result'){
-  const prev=s;generation++;s=fresh(s.day+1,s.bank+shiftLedger(o,mapDistance(m,s.path)).reserve,earnedScore(s),prev);audio.play('shopOpen');enter('goal');showShiftBanner();syncLeaderboardProgress();return;
+ else if(a==='next'&&s.phase==='result'&&evaluateShift(s).shiftPassed){
+  const prev=s;generation++;s=fresh(s.day+1,s.bank+shiftLedger(o,mapDistance(m,s.path)).reserve,earnedScore(s),prev);calculator?.resetShift?.();audio.play('shopOpen');enter('goal');showShiftBanner();syncLeaderboardProgress();return;
  }
  render();
 });
 
-const openAdaptive=adaptiveDesk(()=>lang,n=>audio?.play?.(n));
+const audio=createAudioController({language:()=>lang});
+const calculator=createCalculatorUi({language:()=>lang,onSfx:n=>audio?.play?.(n)});
+const openAdaptive=adaptiveDesk(()=>lang,n=>audio?.play?.(n),calculator);
 $('#adaptive-practice').onclick=openAdaptive;
 const openMission=dispatchDesk(()=>lang,n=>audio?.play?.(n));$('#chapter-mission').onclick=openMission;
+const graphGamesDesk=createGraphGamesDesk({getLang:()=>lang,onSfx:n=>audio?.play?.(n)});
+$('#game-degree-audit')?.addEventListener('click',()=>graphGamesDesk.open('degreeAudit','easy'));
+$('#game-subgraph-builder')?.addEventListener('click',()=>graphGamesDesk.open('subgraph','easy'));
 const guide=createFieldbook({language:()=>lang,getMap:()=>s.map,onSfx:n=>audio?.play?.(n)});
-const audio=createAudioController({language:()=>lang});
 
 let bannerTimer=null, dayPulseTimer=null;
 const shiftBanner=document.createElement('div');
@@ -813,7 +933,21 @@ $('#settings-3d-btn').onclick=()=>{sceneCollapsed=!sceneCollapsed;audio.play('cl
 $('#menu-login').onclick=()=>{closeGameMenu({restoreFocus:false,silent:true});$('#login')?.click()};
 $('#menu-logout').onclick=()=>{closeGameMenu({restoreFocus:false,silent:true});$('#logout')?.click()};
 
-$('#lang').addEventListener('click',()=>{lang=lang==='en'?'bm':'en';try{localStorage.setItem('shop-route-lang',lang)}catch{}audio.play('click');render();leaderboardUi.refresh()});
+function setLanguage(nextLang){
+  lang=nextLang==='en'?'en':'bm';
+  try{localStorage.setItem('shop-route-lang',lang)}catch{}
+  audio.play('click');
+  render();
+  calculator?.refreshLang?.();
+  leaderboardUi.refresh();
+  loaderUi.refreshLang();
+  graphGamesDesk.refresh();
+}
+$('#home-lang-switch')?.addEventListener('click',e=>{
+  const btn=e.target.closest('[data-home-lang]');
+  if(btn)setLanguage(btn.dataset.homeLang);
+});
+$('#lang').addEventListener('click',()=>setLanguage(lang==='en'?'bm':'en'));
 $('#view-mode').addEventListener('click',()=>{viewMode=nextViewMode(viewMode);try{localStorage.setItem('shop-route-view-mode',viewMode)}catch{}audio.play('click');applyViewMode();syncGameMenu()});
 $('#toggle-scene').addEventListener('click',()=>{sceneCollapsed=!sceneCollapsed;audio.play('click');applyViewMode();syncGameMenu()});
 window.addEventListener('resize',applyViewMode);
@@ -823,7 +957,9 @@ if(typeof ResizeObserver==='function')new ResizeObserver(applyViewMode).observe(
 
 window.addEventListener('keydown',e=>{
   const openDlg=document.querySelector('dialog[open]');
+  if(loaderUi.isVisible()&&!openDlg)return;
   if(e.key==='Escape'){
+    if(calculator?.isOpen?.()){e.preventDefault();calculator.close({restoreFocus:true});return}
     const action=shouldToggleGameMenuOnEscape({activeDialogId:openDlg?.id||openDlg?.className||'',menuOpen:gameMenu.open});
     if(action==='open'){e.preventDefault();openGameMenu('menu')}
     else if(action==='close'){e.preventDefault();closeGameMenu()}
@@ -837,19 +973,23 @@ window.addEventListener('keydown',e=>{
   }
 });
 
-$('#restart').addEventListener('click',()=>{if(!confirm(t('Start over at day 1 and reset your score and emergency fund?','Mula semula pada hari pertama dan tetapkan semula skor serta dana kecemasan?')))return;closeGameMenu({restoreFocus:false,silent:true});audio.stopVan(false);generation++;busy=false;dockTab='task';s=fresh(1,0,0,s);audio.play('shopOpen');enter('goal');showShiftBanner()});
+$('#restart').addEventListener('click',()=>{if(!confirm(t('Start over at day 1 and reset your score and emergency fund?','Mula semula pada hari pertama dan tetapkan semula skor serta dana kecemasan?')))return;closeGameMenu({restoreFocus:false,silent:true});audio.stopVan(false);generation++;busy=false;dockTab='task';s=fresh(1,0,0,s);calculator?.resetShift?.();audio.play('shopOpen');enter('goal');showShiftBanner()});
+$('#calc-toggle-btn')?.addEventListener('click',e=>calculator.toggle(e.currentTarget));
 $('#audio-btn').onclick=()=>{audio.toggleMute();if(!audio.state().muted)audio.play('click');syncGameMenu()};
 $('#login')?.addEventListener('click',()=>audio.play('click'));
 $('#logout')?.addEventListener('click',()=>audio.play('click'));
 $('#help').onclick=()=>{closeGameMenu({restoreFocus:false,silent:true});guide.open(atHome?'goal':s.phase,false,!atHome)};$('#home-guide').onclick=()=>guide.open('goal',false,false);$('#home-lab').onclick=()=>guide.open('route',true,false);
-$('#to-menu').onclick=()=>{if(busy)return;hideShiftBanner();closeGameMenu({restoreFocus:false,silent:true});atHome=true;dockTab='task';audio.play('click');render();$('#home-title').focus()};$('#start-shift').onclick=()=>{atHome=false;started=true;dockTab='task';audio.play('shopOpen');render(true);if(s.phase==='goal')showShiftBanner()};
+$('#to-menu').onclick=()=>{if(busy)return;hideShiftBanner();calculator?.close?.({restoreFocus:false,silent:true});closeGameMenu({restoreFocus:false,silent:true});atHome=true;dockTab='task';audio.play('click');render();$('#home-title').focus()};$('#start-shift').onclick=()=>{atHome=false;started=true;dockTab='task';audio.play('shopOpen');render(true);if(s.phase==='goal')showShiftBanner()};
 
-window.shopRouteShift=()=>({day:s.day,seed:s.seed,phase:s.phase,order:s.order,map:s.map,packed:s.packed,budgetChecked:s.budgetChecked,path:s.path});
+window.shopRouteShift=()=>({day:s.day,seed:s.seed,phase:s.phase,order:s.order,map:s.map,packed:s.packed,budgetChecked:s.budgetChecked,path:s.path,auditPuzzle:s.auditPuzzle,subgraphPuzzle:s.subgraphPuzzle,stageMarks:s.stageMarks,stageErrors:s.stageErrors,points:s.points,miss:s.miss,carriedScore:s.carriedScore,earnedScore:earnedScore(s)});
+window.shopRouteCalc=()=>calculator.state();
 window.shopRouteViewMode=()=>({mode:viewMode,effective:resolveEffectiveLayout(viewMode,document.documentElement.clientWidth||window.innerWidth,document.documentElement.clientHeight||window.innerHeight),sceneCollapsed});
 window.shopRouteAudio=()=>audio.state();
 window.shopRouteMenu=()=>({open:gameMenu.open,tab:menuTab,fullscreen:Boolean(document.fullscreenElement)});
 window.shopRouteTheme=()=>({theme,panelCollapsed,dockTab});
 window.shopRouteLeaderboard=()=>({open:leaderboardUi.isOpen(),board:leaderboardUi.board(),mode:leaderboardClient.mode(),signedIn:profiles.signedIn(),showName:profiles.showName(),anonTag:profiles.anonTag()});
 window.shopRouteBanner=()=>({visible:!shiftBanner.hidden,text:shiftBanner.textContent.replace(/\s+/g,' ').trim()});
+window.shopRouteLoader=()=>loaderUi.state();
+window.shopRouteGraphGame=()=>graphGamesDesk.state();
 render();
-try{const {mountWorld}=await import('./world.js?v=9');world=await mountWorld($('#stage'),{onNode:node,onEdge:edge,onRouteEdge:routeEdge,onProgress:(i,n)=>{progress=[i,n];$('#scene-status').textContent=t(`Opening models ${i} / ${n}…`,`Memuatkan model ${i} / ${n}…`)}});world.setTheme(theme);window.shopRouteScene=()=>world.summary();render()}catch(e){failed=true;console.error('3D scene:',e)}finally{loading=false;render()}
+try{const {mountWorld}=await import('./world.js?v=13');world=await mountWorld($('#stage'),{onNode:node,onEdge:edge,onRouteEdge:routeEdge,onAssetProgress:(key,loaded,total)=>{loadingTracker.updateAsset(key,loaded,total);loaderUi.render()},onAssetDone:key=>{loadingTracker.completeAsset(key);loaderUi.render()},onStage:stageName=>{if(stageName==='scenes'){loadingTracker.markScenesBuilt();loaderUi.render()}},onProgress:(i,n)=>{progress=[i,n];$('#scene-status').textContent=t(`Opening models ${i} / ${n}…`,`Memuatkan model ${i} / ${n}…`)}});world.setTheme(theme);loading=false;render();world.renderOnce();loadingTracker.markFirstFrame();loaderUi.render();await loaderUi.complete();window.shopRouteScene=()=>world.summary();render()}catch(e){failed=true;loading=false;console.error('3D scene:',e);loadingTracker.markFailed(String(e?.message||e));loaderUi.showError();render()}

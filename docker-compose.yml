@@ -1,5 +1,6 @@
 services:
   shop-and-route:
+    image: ghcr.io/haikalhakimiramblie-gif/csc536-shop-and-route:latest
     build: .
     container_name: shop-and-route
     ports:

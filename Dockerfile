@@ -1,5 +1,8 @@
 FROM python:3.12-alpine
 
+LABEL org.opencontainers.image.source="https://github.com/haikalhakimiramblie-gif/csc536-shop-and-route"
+LABEL org.opencontainers.image.description="Shop-and-Route | Kedai Runcit (Form 4 Mathematics)"
+
 WORKDIR /app
 
 RUN addgroup -S app && adduser -S -G app app

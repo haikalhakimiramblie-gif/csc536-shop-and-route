@@ -1,4 +1,4 @@
-/** Cloudflare Pages Function for /api/leaderboard (GET top 50, POST score upsert, PATCH privacy). */
+/** Cloudflare Pages Function for /api/leaderboard (indexed LIMIT GET, batch rank lookup, POST upsert, PATCH privacy). */
 
 import {
   makeAnonTag,
@@ -8,6 +8,7 @@ import {
   mergePersonalBest
 } from '../../mjs/leaderboard.mjs';
 
+const MAX_BODY_BYTES = 4096;
 const JSON_HEADERS = {
   'Content-Type': 'application/json; charset=utf-8',
   'Cache-Control': 'no-store'
@@ -15,6 +16,18 @@ const JSON_HEADERS = {
 
 function jsonResponse(body, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: JSON_HEADERS });
+}
+
+async function readJsonBody(request) {
+  const raw = await request.text();
+  if (new TextEncoder().encode(raw).byteLength > MAX_BODY_BYTES) {
+    return { ok: false, status: 413, code: 'PAYLOAD_TOO_LARGE', error: 'Request payload exceeds 4 KB limit.' };
+  }
+  try {
+    return { ok: true, data: JSON.parse(raw) };
+  } catch {
+    return { ok: false, status: 400, code: 'INVALID_JSON', error: 'Invalid JSON request body.' };
+  }
 }
 
 async function hashTokenHex(token) {
@@ -58,6 +71,55 @@ function mapSqlRowToPublic(row, rank, lang, viewerPlayerId) {
   };
 }
 
+async function fetchViewerRank(db, board, row) {
+  const s = Number(row.best_score) || 0;
+  const d = Number(row.highest_day) || 1;
+  const st = Number(row.highest_stage) || 0;
+  const a = Number(row.best_accuracy) || 0;
+  const at = String(row.achieved_at || '');
+  const pid = String(row.player_id || '');
+
+  if (board === 'level') {
+    const stmt = db.prepare(`
+      SELECT COUNT(*) + 1 AS rank FROM leaderboard_entries
+      WHERE highest_day > ?
+        OR (highest_day = ? AND highest_stage > ?)
+        OR (highest_day = ? AND highest_stage = ? AND best_score > ?)
+        OR (highest_day = ? AND highest_stage = ? AND best_score = ? AND best_accuracy > ?)
+        OR (highest_day = ? AND highest_stage = ? AND best_score = ? AND best_accuracy = ? AND achieved_at < ?)
+        OR (highest_day = ? AND highest_stage = ? AND best_score = ? AND best_accuracy = ? AND achieved_at = ? AND player_id < ?)
+    `).bind(
+      d,
+      d, st,
+      d, st, s,
+      d, st, s, a,
+      d, st, s, a, at,
+      d, st, s, a, at, pid
+    );
+    const res = await stmt.first();
+    return Number(res?.rank) || 1;
+  }
+
+  const stmt = db.prepare(`
+    SELECT COUNT(*) + 1 AS rank FROM leaderboard_entries
+    WHERE best_score > ?
+      OR (best_score = ? AND highest_day > ?)
+      OR (best_score = ? AND highest_day = ? AND highest_stage > ?)
+      OR (best_score = ? AND highest_day = ? AND highest_stage = ? AND best_accuracy > ?)
+      OR (best_score = ? AND highest_day = ? AND highest_stage = ? AND best_accuracy = ? AND achieved_at < ?)
+      OR (best_score = ? AND highest_day = ? AND highest_stage = ? AND best_accuracy = ? AND achieved_at = ? AND player_id < ?)
+  `).bind(
+    s,
+    s, d,
+    s, d, st,
+    s, d, st, a,
+    s, d, st, a, at,
+    s, d, st, a, at, pid
+  );
+  const res = await stmt.first();
+  return Number(res?.rank) || 1;
+}
+
 export async function onRequestGet(context) {
   const { request, env } = context;
   if (!env?.DB) {
@@ -73,36 +135,60 @@ export async function onRequestGet(context) {
     ? 'highest_day DESC, highest_stage DESC, best_score DESC, best_accuracy DESC, achieved_at ASC, player_id ASC'
     : 'best_score DESC, highest_day DESC, highest_stage DESC, best_accuracy DESC, achieved_at ASC, player_id ASC';
 
-  const sql = `
-    SELECT
-      player_id,
-      CASE WHEN show_name = 1 THEN display_name ELSE NULL END AS display_name,
-      anon_tag,
-      show_name,
-      best_score,
-      highest_day,
-      highest_stage,
-      best_accuracy,
-      achieved_at
-    FROM leaderboard_entries
-    ORDER BY ${orderSql}
+  const cols = `
+    player_id,
+    CASE WHEN show_name = 1 THEN display_name ELSE NULL END AS display_name,
+    anon_tag,
+    show_name,
+    best_score,
+    highest_day,
+    highest_stage,
+    best_accuracy,
+    achieved_at
   `;
 
   try {
-    const result = await env.DB.prepare(sql).all();
-    const allRows = Array.isArray(result?.results) ? result.results : [];
+    const topStmt = env.DB.prepare(
+      `SELECT ${cols} FROM leaderboard_entries ORDER BY ${orderSql} LIMIT ?`
+    ).bind(limit);
+    const countStmt = env.DB.prepare('SELECT COUNT(*) AS total FROM leaderboard_entries');
+    const stmts = [topStmt, countStmt];
+    if (viewerPlayerId) {
+      stmts.push(env.DB.prepare(`SELECT ${cols} FROM leaderboard_entries WHERE player_id = ?`).bind(viewerPlayerId));
+    }
+
+    let topRows, totalPlayers, viewerRow = null;
+    if (typeof env.DB.batch === 'function') {
+      const [topRes, countRes, viewerRes] = await env.DB.batch(stmts);
+      topRows = Array.isArray(topRes?.results) ? topRes.results : [];
+      totalPlayers = Number(countRes?.results?.[0]?.total) || topRows.length;
+      viewerRow = viewerRes?.results?.[0] || null;
+    } else {
+      const topRes = await topStmt.all();
+      const countRes = await countStmt.first();
+      topRows = Array.isArray(topRes?.results) ? topRes.results : [];
+      totalPlayers = Number(countRes?.total) || topRows.length;
+      if (viewerPlayerId) {
+        viewerRow = await stmts[2].first();
+      }
+    }
+
     const rows = [];
     let me = null;
-
-    for (let i = 0; i < allRows.length; i++) {
-      const pub = mapSqlRowToPublic(allRows[i], i + 1, lang, viewerPlayerId);
-      if (i < limit) rows.push(pub);
+    for (let i = 0; i < topRows.length; i++) {
+      const pub = mapSqlRowToPublic(topRows[i], i + 1, lang, viewerPlayerId);
+      rows.push(pub);
       if (pub.isSelf) me = pub;
+    }
+
+    if (!me && viewerRow) {
+      const viewerRank = await fetchViewerRank(env.DB, board, viewerRow);
+      me = mapSqlRowToPublic(viewerRow, viewerRank, lang, viewerPlayerId);
     }
 
     return jsonResponse({
       board,
-      totalPlayers: allRows.length,
+      totalPlayers,
       rows,
       me
     });
@@ -118,12 +204,11 @@ export async function onRequestPost(context) {
     return jsonResponse({ error: 'D1 binding DB is not configured.' }, 503);
   }
 
-  let body;
-  try {
-    body = await request.json();
-  } catch {
-    return jsonResponse({ code: 'INVALID_JSON', error: 'Invalid JSON request body.' }, 400);
+  const parsed = await readJsonBody(request);
+  if (!parsed.ok) {
+    return jsonResponse({ code: parsed.code, error: parsed.error }, parsed.status);
   }
+  const body = parsed.data;
 
   const playerId = String(body?.playerId || '').trim().toLowerCase();
   const authToken = String(body?.authToken || '').trim();
@@ -234,12 +319,11 @@ export async function onRequestPatch(context) {
     return jsonResponse({ error: 'D1 binding DB is not configured.' }, 503);
   }
 
-  let body;
-  try {
-    body = await request.json();
-  } catch {
-    return jsonResponse({ code: 'INVALID_JSON', error: 'Invalid JSON request body.' }, 400);
+  const parsed = await readJsonBody(request);
+  if (!parsed.ok) {
+    return jsonResponse({ code: parsed.code, error: parsed.error }, parsed.status);
   }
+  const body = parsed.data;
 
   const playerId = String(body?.playerId || '').trim().toLowerCase();
   const authToken = String(body?.authToken || '').trim();

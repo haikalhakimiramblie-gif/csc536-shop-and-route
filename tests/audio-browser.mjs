@@ -223,7 +223,7 @@ try {
   assert.equal(midDrive.audio.vanRunning, true, `Van engine SFX must run while van drives (${JSON.stringify(midDrive)})`);
   assert.equal(midDrive.audio.lastSfx, 'vanMove');
 
-  await until(async () => await js(`document.querySelector('#panel')?.dataset.phase`) === 'tree', 'van arrival at tree stage', 90000);
+  await until(async () => await js(`document.querySelector('#panel')?.dataset.phase`) === 'graphAudit', 'van arrival at graphAudit stage', 90000);
   const arrived = await js(`window.shopRouteAudio()`);
   assert.equal(arrived.vanRunning, false, 'Van engine SFX must stop on arrival');
   assert.equal(arrived.lastSfx, 'vanArrive');

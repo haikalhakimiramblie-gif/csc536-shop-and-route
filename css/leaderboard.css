@@ -153,7 +153,7 @@
 
 .lb-privacy-btn[aria-pressed="true"] {
   background: var(--accent-teal-soft);
-  color: var(--accent-teal);
+  color: var(--accent-teal-text);
   border-color: var(--accent-teal);
 }
 
@@ -237,21 +237,21 @@
 }
 
 html[data-theme="dark"] .lb-rank-badge.rank-1 {
-  background: #CA8A04;
-  color: #FEFCE8;
-  border-color: #FACC15;
+  background: #D4A13E;
+  color: #1A150B;
+  border-color: #E5BA61;
 }
 
 html[data-theme="dark"] .lb-rank-badge.rank-2 {
-  background: #475569;
-  color: #F8FAFC;
-  border-color: #94A3B8;
+  background: #A8A29E;
+  color: #1A1715;
+  border-color: #C7C1BC;
 }
 
 html[data-theme="dark"] .lb-rank-badge.rank-3 {
-  background: #9A3412;
-  color: #FFF7ED;
-  border-color: #FB923C;
+  background: #B87344;
+  color: #1A120C;
+  border-color: #D18D5E;
 }
 
 .lb-player {
@@ -314,7 +314,7 @@ html[data-theme="dark"] .lb-rank-badge.rank-3 {
 .lb-score-val {
   font-weight: 850;
   font-size: 1.02rem;
-  color: var(--accent-teal);
+  color: var(--accent-teal-text);
 }
 
 .lb-score-sub {
@@ -342,7 +342,7 @@ html[data-theme="dark"] .lb-rank-badge.rank-3 {
 }
 
 .lb-my-rank strong {
-  color: var(--accent-teal);
+  color: var(--accent-teal-text);
   font-variant-numeric: tabular-nums;
 }
 

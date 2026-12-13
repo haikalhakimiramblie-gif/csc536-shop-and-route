@@ -17,12 +17,31 @@ FORBIDDEN_FILES = ("Start Game.cmd", "Dockerfile", "docker-compose.yml", "wrangl
 HEADERS_CONTENT = """/*
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+
+/
+  Cache-Control: public, max-age=0, must-revalidate
+
+/index.html
+  Cache-Control: public, max-age=0, must-revalidate
+
+/css/*
+  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
+
+/js/*
+  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
+
+/mjs/*
+  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
 
 /assets/*
-  Cache-Control: public, max-age=86400
+  Cache-Control: public, max-age=604800, stale-while-revalidate=86400
+
+/assets/manifest.json
+  Cache-Control: public, max-age=300, must-revalidate
 
 /vendor/*
-  Cache-Control: public, max-age=604800
+  Cache-Control: public, max-age=31536000, immutable
 """
 
 
